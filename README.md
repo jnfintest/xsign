@@ -46,6 +46,9 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
   `xsign://update?bundle=<bundle id>`.
 - **Settings › GitHub**: shows your API quota (requests left, reset time),
   manages the token, and explains how to create one.
+- **Settings › Certificates**: each certificate shows whether its profile has an
+  **App Group** and a **shared keychain**. Widgets and other app extensions
+  need one of the two to share data with their app.
 
 ## Repository layout
 

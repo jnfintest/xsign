@@ -46,7 +46,11 @@ final class GlobTests: XCTestCase {
 }
 
 final class ProvisioningProfileTests: XCTestCase {
-    private func profileData(appID: String) -> Data {
+    private func profileData(appID: String, appGroups: [String]? = nil, keychainGroups: [String]? = nil) -> Data {
+        let array: ([String]) -> String = { values in "<array>" + values.map { "<string>\($0)</string>" }.joined() + "</array>" }
+        let groupsXML: String = appGroups.map { "<key>com.apple.security.application-groups</key>" + array($0) } ?? ""
+        let keychainXML: String = keychainGroups.map { "<key>keychain-access-groups</key>" + array($0) } ?? ""
+        let extra = groupsXML + keychainXML
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -59,6 +63,7 @@ final class ProvisioningProfileTests: XCTestCase {
           <key>Entitlements</key><dict>
             <key>application-identifier</key><string>\(appID)</string>
             <key>get-task-allow</key><true/>
+            \(extra)
           </dict>
         </dict></plist>
         """
@@ -75,6 +80,29 @@ final class ProvisioningProfileTests: XCTestCase {
         XCTAssertTrue(profile.getTaskAllow)
         XCTAssertFalse(profile.isExpired(at: Date(timeIntervalSince1970: 0)))
         XCTAssertEqual(profile.signingBundleIdentifier(for: "com.me.myapp"), "com.me.myapp")
+    }
+
+    func testAppGroupAndSharedKeychain() throws {
+        let profile = try ProvisioningProfile.parse(profileData(appID: "ABCDE12345.com.me.app",
+                                                                appGroups: ["group.com.me.shared"],
+                                                                keychainGroups: ["ABCDE12345.*"]))
+        XCTAssertEqual(profile.appGroups, ["group.com.me.shared"])
+        XCTAssertEqual(profile.keychainGroups, ["ABCDE12345.*"])
+        XCTAssertTrue(profile.hasAppGroup)
+        XCTAssertTrue(profile.hasSharedKeychain)
+    }
+
+    func testNoAppGroupOrKeychain() throws {
+        let profile = try ProvisioningProfile.parse(profileData(appID: "ABCDE12345.com.me.app"))
+        XCTAssertEqual(profile.appGroups, [])
+        XCTAssertEqual(profile.keychainGroups, [])
+        XCTAssertFalse(profile.hasAppGroup)
+        XCTAssertFalse(profile.hasSharedKeychain)
+    }
+
+    func testWildcardAppGroupDoesNotCount() throws {
+        let profile = try ProvisioningProfile.parse(profileData(appID: "ABCDE12345.*", appGroups: ["group.*"]))
+        XCTAssertFalse(profile.hasAppGroup)
     }
 
     func testExplicitProfileDictatesBundleID() throws {
