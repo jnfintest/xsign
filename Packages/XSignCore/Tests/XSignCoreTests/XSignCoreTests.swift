@@ -47,9 +47,10 @@ final class GlobTests: XCTestCase {
 
 final class ProvisioningProfileTests: XCTestCase {
     private func profileData(appID: String, appGroups: [String]? = nil, keychainGroups: [String]? = nil) -> Data {
-        let array = { (values: [String]) in "<array>" + values.map { "<string>\($0)</string>" }.joined() + "</array>" }
-        let extra = (appGroups.map { "<key>com.apple.security.application-groups</key>" + array($0) } ?? "")
-            + (keychainGroups.map { "<key>keychain-access-groups</key>" + array($0) } ?? "")
+        let array: ([String]) -> String = { values in "<array>" + values.map { "<string>\($0)</string>" }.joined() + "</array>" }
+        let groupsXML: String = appGroups.map { "<key>com.apple.security.application-groups</key>" + array($0) } ?? ""
+        let keychainXML: String = keychainGroups.map { "<key>keychain-access-groups</key>" + array($0) } ?? ""
+        let extra = groupsXML + keychainXML
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
