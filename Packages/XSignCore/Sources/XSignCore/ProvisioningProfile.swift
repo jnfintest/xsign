@@ -14,6 +14,10 @@ public struct ProvisioningProfile: Hashable, Sendable {
     public var deviceCount: Int
     public var provisionsAllDevices: Bool
     public var getTaskAllow: Bool
+    /// `com.apple.security.application-groups`: what lets an app share data with its widgets.
+    public var appGroups: [String] = []
+    /// `keychain-access-groups`: usually `TEAMID.*`, which also lets an app and its widgets share data.
+    public var keychainGroups: [String] = []
 
     public enum ParseError: LocalizedError {
         case noPlist
@@ -48,9 +52,17 @@ public struct ProvisioningProfile: Hashable, Sendable {
             expirationDate: dict["ExpirationDate"] as? Date,
             deviceCount: (dict["ProvisionedDevices"] as? [String])?.count ?? 0,
             provisionsAllDevices: dict["ProvisionsAllDevices"] as? Bool ?? false,
-            getTaskAllow: entitlements["get-task-allow"] as? Bool ?? false
+            getTaskAllow: entitlements["get-task-allow"] as? Bool ?? false,
+            appGroups: entitlements["com.apple.security.application-groups"] as? [String] ?? [],
+            keychainGroups: entitlements["keychain-access-groups"] as? [String] ?? []
         )
     }
+
+    /// An App Group an app can actually use (a wildcard isn't one).
+    public var hasAppGroup: Bool { appGroups.contains { !$0.contains("*") } }
+
+    /// A keychain group the app and its extensions share.
+    public var hasSharedKeychain: Bool { !keychainGroups.isEmpty }
 
     /// App ID without the team prefix (`com.example.app`, or `*`).
     public var bundleIdentifierPattern: String? {

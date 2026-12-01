@@ -81,6 +81,10 @@ struct CertificatesView: View {
                                 if let appID = certificate.applicationIdentifier {
                                     Text(appID).font(Theme.mono(.caption2)).foregroundStyle(.secondary)
                                 }
+                                if let profile = certificate.profile {
+                                    Text("App Group: \(profile.hasAppGroup ? "Yes" : "No") · Shared keychain: \(profile.hasSharedKeychain ? "Yes" : "No")")
+                                        .font(Theme.mono(.caption2)).foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
                             if model.activeCertificate?.id == certificate.id {
@@ -94,7 +98,7 @@ struct CertificatesView: View {
                 }
                 Button { showingImport = true } label: { Label("Import Certificate", systemImage: "plus.circle.fill") }
             } footer: {
-                Text("A .p12 identity and a .mobileprovision that includes this iPhone. The checked one signs everything. Passwords stay in the keychain.")
+                Text("A .p12 identity and a .mobileprovision that includes this iPhone. The checked one signs everything. Passwords stay in the keychain. Widgets and app extensions need an App Group or a shared keychain.")
             }
         }
         .font(Theme.mono(.body))
