@@ -172,7 +172,7 @@ final class AppModel: ObservableObject {
         certificates.first { $0.id == activeCertificateID } ?? certificates.first
     }
 
-    var hasGitHubToken: Bool { !(Keychain.get(Keychain.githubTokenKey) ?? "").isEmpty }
+    var hasGitHubToken: Bool { !(Secrets.get(Secrets.githubTokenKey) ?? "").isEmpty }
 
     var isRefreshing: Bool { !refreshingSources.isEmpty }
 
@@ -246,12 +246,12 @@ final class AppModel: ObservableObject {
     func fetchCatalog(_ kind: SourceKind) async throws -> SourceCatalog {
         switch kind {
         case .github(let github):
-            let (catalog, rate) = try await GitHubReleaseClient(token: Keychain.get(Keychain.githubTokenKey))
+            let (catalog, rate) = try await GitHubReleaseClient(token: Secrets.get(Secrets.githubTokenKey))
                 .catalog(for: github)
             if let rate { rateLimit = rate; persist() }
             return catalog
         case .feed(let feed):
-            return try await FeedClient(token: Keychain.get(Keychain.feedTokenKey)).catalog(for: feed)
+            return try await FeedClient(token: Secrets.get(Secrets.feedTokenKey)).catalog(for: feed)
         }
     }
 
@@ -347,7 +347,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshRateLimit() async {
-        if let rate = try? await GitHubReleaseClient(token: Keychain.get(Keychain.githubTokenKey)).rateLimit() {
+        if let rate = try? await GitHubReleaseClient(token: Secrets.get(Secrets.githubTokenKey)).rateLimit() {
             rateLimit = rate
             persist()
         }
@@ -441,10 +441,10 @@ final class AppModel: ObservableObject {
         let request: URLRequest
         switch entry.source.kind {
         case .github:
-            request = GitHubReleaseClient(token: Keychain.get(Keychain.githubTokenKey)).downloadRequest(for: release.asset)
+            request = GitHubReleaseClient(token: Secrets.get(Secrets.githubTokenKey)).downloadRequest(for: release.asset)
         case .feed(let feed):
             var r = URLRequest(url: release.asset.downloadURL)
-            if feed.useToken, let token = Keychain.get(Keychain.feedTokenKey), !token.isEmpty {
+            if feed.useToken, let token = Secrets.get(Secrets.feedTokenKey), !token.isEmpty {
                 r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
             request = r
@@ -771,7 +771,7 @@ final class AppModel: ObservableObject {
         try FileManager.default.createDirectory(at: record.directory, withIntermediateDirectories: true)
         try p12Data.write(to: record.p12URL, options: .completeFileProtectionUntilFirstUserAuthentication)
         try profileData.write(to: record.profileURL, options: .completeFileProtectionUntilFirstUserAuthentication)
-        Keychain.set(password, for: record.passwordKey)
+        Secrets.set(password, for: record.passwordKey)
 
         certificates.append(record)
         if activeCertificateID == nil { activeCertificateID = record.id }
@@ -786,7 +786,7 @@ final class AppModel: ObservableObject {
     func deleteCertificate(_ id: UUID) {
         guard let record = certificates.first(where: { $0.id == id }) else { return }
         try? FileManager.default.removeItem(at: record.directory)
-        Keychain.set(nil, for: record.passwordKey)
+        Secrets.set(nil, for: record.passwordKey)
         certificates.removeAll { $0.id == id }
         if activeCertificateID == id { activeCertificateID = certificates.first?.id }
         persist()

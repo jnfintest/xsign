@@ -20,7 +20,8 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
   (paste `github.com/owner/repo` or `owner/repo`) whose releases carry an
   `.ipa`. It can also be any AltStore / Feather-style source URL, or a
   single-app XSign feed on your NAS. XSign shows a preview before you add one.
-  Private repos work with a fine-grained token kept in the keychain.
+  Private repos work with a fine-grained token kept inside XSign (not in the
+  keychain, which apps signed with the same profile can share).
 - **Apps**: browse what your sources offer, Feather-style. Each source shows
   its newest few apps with **See All**; search covers every source and loads
   results a page at a time, so sources with tens of thousands of apps stay
@@ -56,7 +57,7 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
 | --- | --- |
 | `project.yml` | XcodeGen spec (the `.xcodeproj` is generated, not committed) |
 | `XSign/App` | App entry, `AppModel` (state + update pipeline), background tasks |
-| `XSign/Services` | Downloader, IPA unpack/repack, zsign wrapper, install server, keychain/storage, notifications |
+| `XSign/Services` | Downloader, IPA unpack/repack, zsign wrapper, install server, storage and secrets, notifications |
 | `XSign/Views` | SwiftUI screens: Repos, Apps, Home, Library, Settings |
 | `Packages/XSignCore` | Platform-independent logic + unit tests: source parsing, GitHub/feed catalogs, rate limits, versions, provisioning profiles, install manifest, trust profile |
 | `docs/release-ipa.yml` | Workflow to drop into an app's repo so version tags publish an IPA |

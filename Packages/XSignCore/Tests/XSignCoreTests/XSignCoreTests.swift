@@ -361,3 +361,53 @@ final class TrustProfileTests: XCTestCase {
         XCTAssertEqual(TrustProfile.derCertificates(fromPEM: "nothing"), [])
     }
 }
+
+final class SecretStoreTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testValuesSurviveANewStore() {
+        let url = directory.appendingPathComponent("Secrets/secrets.json")
+        let store = SecretStore(fileURL: url)
+        XCTAssertNil(store.get("github.token"))
+        XCTAssertTrue(store.set("abc", for: "github.token"))
+        XCTAssertTrue(store.set("p@ss", for: "certificate.1"))
+        XCTAssertEqual(store.get("github.token"), "abc")
+
+        let reopened = SecretStore(fileURL: url)
+        XCTAssertEqual(reopened.get("github.token"), "abc")
+        XCTAssertEqual(reopened.get("certificate.1"), "p@ss")
+    }
+
+    func testEmptyOrNilRemoves() {
+        let url = directory.appendingPathComponent("secrets.json")
+        let store = SecretStore(fileURL: url)
+        store.set("abc", for: "feed.token")
+        store.set("", for: "feed.token")
+        XCTAssertNil(store.get("feed.token"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        store.set("x", for: "a")
+        store.set("y", for: "b")
+        store.set(nil, for: "a")
+        XCTAssertNil(SecretStore(fileURL: url).get("a"))
+        XCTAssertEqual(SecretStore(fileURL: url).get("b"), "y")
+    }
+
+    func testDamagedFileIsReplaced() throws {
+        let url = directory.appendingPathComponent("secrets.json")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+        let store = SecretStore(fileURL: url)
+        XCTAssertNil(store.get("a"))
+        XCTAssertTrue(store.set("x", for: "a"))
+        XCTAssertEqual(SecretStore(fileURL: url).get("a"), "x")
+    }
+}

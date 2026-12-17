@@ -37,7 +37,7 @@ enum Signer {
         }
         if record.isExpired { throw SigningError.certificateExpired }
         return Credentials(p12: record.p12URL, profile: record.profileURL,
-                           password: Keychain.get(record.passwordKey) ?? "",
+                           password: Secrets.get(record.passwordKey) ?? "",
                            parsedProfile: record.profile)
     }
 

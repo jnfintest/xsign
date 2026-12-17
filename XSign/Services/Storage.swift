@@ -20,6 +20,7 @@ enum AppPaths {
     static var library: URL { directory("Library") }
     static var icons: URL { directory("Icons") }
     static var ssl: URL { directory("SSL") }
+    static var secretsFile: URL { directory("Secrets").appendingPathComponent("secrets.json") }
     static var work: URL { directory("Work") }
 
     static func directory(_ name: String) -> URL {
@@ -231,36 +232,65 @@ enum StateStore {
     }
 }
 
-// MARK: - Keychain
+// MARK: - Secrets
 
-/// Secrets (GitHub token, feed token, .p12 passwords) live in the keychain,
-/// never in state.json.
-enum Keychain {
-    private static let service = "com.jnfintest.xsign"
-
+/// Secrets (GitHub token, feed token, .p12 passwords) live in a file inside
+/// XSign's own sandbox, never in state.json and no longer in the keychain.
+///
+/// Apps that XSign signs get the profile's keychain groups, usually the
+/// wildcard `TEAMID.*`, which lets them read every keychain item of the team,
+/// XSign's included. Application Support is readable by XSign alone.
+enum Secrets {
     static let githubTokenKey = "github.token"
     static let feedTokenKey = "feed.token"
 
-    static func set(_ value: String?, for key: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-        ]
-        SecItemDelete(query as CFDictionary)
-        guard let value, !value.isEmpty else { return }
-        var add = query
-        add[kSecValueData as String] = Data(value.utf8)
-        // Readable after first unlock so background refresh can use the token.
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
-    }
+    private static let store = SecretStore(fileURL: AppPaths.secretsFile)
 
     static func get(_ key: String) -> String? {
+        _ = migrated
+        return store.get(key)
+    }
+
+    static func set(_ value: String?, for key: String) {
+        _ = migrated
+        store.set(value, for: key)
+    }
+
+    /// Runs once per launch: moves anything still in the keychain (0.4.0 and
+    /// earlier) into the store, then deletes it from the keychain so other
+    /// apps on the same team can't read it any more.
+    private static let migrated: Void = {
+        for account in LegacyKeychain.accounts() {
+            guard let value = LegacyKeychain.get(account) else { continue }
+            if store.get(account) == nil, !store.set(value, for: account) { continue }
+            if store.get(account) != nil { LegacyKeychain.delete(account) }
+        }
+    }()
+}
+
+/// Where XSign 0.4.0 and earlier kept secrets. Read only to migrate them.
+private enum LegacyKeychain {
+    static let service = "com.jnfintest.xsign"
+
+    /// Accounts XSign stored under its service, e.g. "github.token".
+    static func accounts() -> [String] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return [] }
+        return items.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+
+    static func get(_ account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -268,5 +298,14 @@ enum Keychain {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(_ account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 }

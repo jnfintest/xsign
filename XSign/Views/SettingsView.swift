@@ -98,7 +98,7 @@ struct CertificatesView: View {
                 }
                 Button { showingImport = true } label: { Label("Import Certificate", systemImage: "plus.circle.fill") }
             } footer: {
-                Text("A .p12 identity and a .mobileprovision that includes this iPhone. The checked one signs everything. Passwords stay in the keychain. Widgets and app extensions need an App Group or a shared keychain.")
+                Text("A .p12 identity and a .mobileprovision that includes this iPhone. The checked one signs everything. Passwords stay inside XSign, where apps it signs can't read them. Widgets and app extensions need an App Group or a shared keychain.")
             }
         }
         .font(Theme.mono(.body))
@@ -112,7 +112,7 @@ struct CertificatesView: View {
 
 struct GitHubSettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var token = Keychain.get(Keychain.githubTokenKey) ?? ""
+    @State private var token = Secrets.get(Secrets.githubTokenKey) ?? ""
     @State private var saved = false
 
     var body: some View {
@@ -163,14 +163,14 @@ struct GitHubSettingsView: View {
                         HStack {
                             Button(saved ? "Saved" : "Save", action: save)
                                 .font(Theme.mono(.body, weight: .semibold))
-                                .disabled(token == (Keychain.get(Keychain.githubTokenKey) ?? ""))
+                                .disabled(token == (Secrets.get(Secrets.githubTokenKey) ?? ""))
                             Spacer()
                             if !token.isEmpty {
                                 Button("Remove", role: .destructive) { token = ""; save() }
                                     .font(Theme.mono(.caption))
                             }
                         }
-                        Text("Kept in the keychain, not in preferences.")
+                        Text("Kept inside XSign, out of preferences and out of the keychain other apps can share.")
                             .font(Theme.mono(.caption)).foregroundStyle(.secondary)
                     }
                 }
@@ -196,7 +196,7 @@ struct GitHubSettingsView: View {
     }
 
     private func save() {
-        Keychain.set(token.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.githubTokenKey)
+        Secrets.set(token.trimmingCharacters(in: .whitespacesAndNewlines), for: Secrets.githubTokenKey)
         saved = true
         Haptics.success()
         Task {
@@ -357,7 +357,7 @@ struct SafariView: UIViewControllerRepresentable {
 // MARK: - Homelab
 
 struct HomelabSettingsView: View {
-    @State private var feedToken = Keychain.get(Keychain.feedTokenKey) ?? ""
+    @State private var feedToken = Secrets.get(Secrets.feedTokenKey) ?? ""
 
     var body: some View {
         Form {
@@ -366,7 +366,7 @@ struct HomelabSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("Save") {
-                    Keychain.set(feedToken.trimmingCharacters(in: .whitespacesAndNewlines), for: Keychain.feedTokenKey)
+                    Secrets.set(feedToken.trimmingCharacters(in: .whitespacesAndNewlines), for: Secrets.feedTokenKey)
                     Haptics.success()
                 }
             } footer: {
