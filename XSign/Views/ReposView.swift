@@ -23,6 +23,7 @@ struct ReposView: View {
                     } else {
                         SectionLabel("\(model.sources.count) source\(model.sources.count == 1 ? "" : "s")",
                                      trailing: model.isRefreshing ? AnyView(ProgressView()) : nil)
+                        ForEach(model.combinableOwners) { CombineCard(owner: $0) }
                         ForEach(model.sources) { source in
                             NavigationLink(value: source.id) { SourceCard(source: source) }
                                 .buttonStyle(.plain)
@@ -32,7 +33,7 @@ struct ReposView: View {
                 }
                 .padding(.horizontal, 16)
             }
-            .refreshable { await model.refreshAll() }
+            .refreshable { await model.pullToRefresh() }
             .screen()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { SourceDetailView(sourceID: $0) }
@@ -73,6 +74,58 @@ struct ReposView: View {
         Button { Task { await model.refresh(source.id) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
         Button { UIPasteboard.general.string = source.kind.address } label: { Label("Copy Address", systemImage: "doc.on.doc") }
         Button(role: .destructive) { model.removeSource(source.id) } label: { Label("Remove", systemImage: "trash") }
+    }
+}
+
+/// Offers to replace an owner's repos, added one by one, with one source.
+struct CombineCard: View {
+    @EnvironmentObject private var model: AppModel
+    let owner: CombinableOwner
+    @State private var combining = false
+    @State private var error: String?
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("\(owner.repos.count) sources are repos of \(owner.owner)").font(.headline)
+                Text("Combine them into one source with every app \(owner.owner) publishes, including new ones. Apps you already got keep their updates.")
+                    .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                if let error {
+                    Text(error).font(Theme.mono(.caption)).foregroundStyle(.orange)
+                }
+                HStack(spacing: 18) {
+                    Button { combine() } label: {
+                        Text("Combine")
+                            .font(Theme.mono(.subheadline, weight: .semibold))
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 16)
+                            .background(Theme.accent, in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    Button("Keep Separate") { model.settings.separateOwners.insert(owner.id) }
+                        .font(Theme.mono(.subheadline))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    if combining { ProgressView() }
+                }
+                .buttonStyle(.plain)
+                .disabled(combining)
+            }
+        }
+    }
+
+    private func combine() {
+        combining = true
+        error = nil
+        Task {
+            defer { combining = false }
+            do {
+                try await model.combine(owner)
+                Haptics.success()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -161,7 +214,7 @@ struct SourceDetailView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .refreshable { await model.refresh(sourceID) }
+        .refreshable { await model.pullToRefresh(sourceID) }
         .screen()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

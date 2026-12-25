@@ -22,7 +22,8 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
   can also be a single repo (`github.com/owner/repo` or `owner/repo`), any
   AltStore / Feather-style source URL, or a single-app XSign feed on your NAS.
   XSign shows a preview before you add one. Adding an owner replaces the
-  single-repo sources it covers; installed apps keep their updates.
+  single-repo sources it covers; installed apps keep their updates. If you
+  added several repos of one owner before, XSign offers to combine them.
   Private repos work with a fine-grained token kept inside XSign (not in the
   keychain, which apps signed with the same profile can share).
 - **Apps**: browse what your sources offer, Feather-style. Each source shows
@@ -65,7 +66,7 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
 | `Packages/XSignCore` | Platform-independent logic + unit tests: source parsing, GitHub/feed catalogs, rate limits, versions, provisioning profiles, install manifest, trust profile |
 | `docs/release-ipa.yml` | Workflow to drop into an app's repo so version tags publish an IPA |
 | `.github/workflows/build.yml` | CI: core tests + unsigned `XSign-unsigned.ipa` (main, tags, manual runs) |
-| `THIRD-PARTY-NOTICES.md` | Licenses of the open-source packages XSign includes |
+| `THIRD-PARTY-NOTICES.md` | Licenses of the open-source packages XSign includes, also shown under Settings › Licenses |
 
 ## Getting started
 

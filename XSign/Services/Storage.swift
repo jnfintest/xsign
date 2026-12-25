@@ -119,6 +119,8 @@ struct AppSettings: Codable, Hashable {
     /// Whether betas (GitHub pre-releases, beta feed apps) count as updates.
     var includeBetaUpdates = false
     var appearance: Appearance = .dark
+    /// Owners (lowercase) whose repos the user chose to keep as separate sources.
+    var separateOwners: Set<String> = []
 
     init() {}
 
@@ -127,6 +129,7 @@ struct AppSettings: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         includeBetaUpdates = try c.decodeIfPresent(Bool.self, forKey: .includeBetaUpdates) ?? false
         appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? .dark
+        separateOwners = try c.decodeIfPresent(Set<String>.self, forKey: .separateOwners) ?? []
     }
 }
 

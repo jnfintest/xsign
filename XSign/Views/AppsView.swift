@@ -23,7 +23,7 @@ struct AppsView: View {
                 .padding(.horizontal, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await model.refreshAll() }
+            .refreshable { await model.pullToRefresh() }
             .screen()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: CatalogEntry.self) { CatalogAppDetailView(entryKey: $0.key) }

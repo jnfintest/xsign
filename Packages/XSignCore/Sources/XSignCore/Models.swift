@@ -159,6 +159,38 @@ public struct SourceRecord: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// An owner with several repos added one by one. One source for the owner
+/// would list them all.
+public struct CombinableOwner: Hashable, Identifiable, Sendable {
+    public var owner: String
+    public var repos: [String]
+    public var id: String { owner.lowercased() }
+
+    public init(owner: String, repos: [String]) {
+        self.owner = owner
+        self.repos = repos
+    }
+
+    /// Owners with at least two such repos and no source of their own yet.
+    public static func find(in sources: [SourceRecord]) -> [CombinableOwner] {
+        var found: [CombinableOwner] = []
+        var alreadyAdded: Set<String> = []
+        for source in sources {
+            switch source.kind {
+            case .github(let repo):
+                if let index = found.firstIndex(where: { $0.id == repo.owner.lowercased() }) {
+                    found[index].repos.append(repo.repo)
+                } else {
+                    found.append(CombinableOwner(owner: repo.owner, repos: [repo.repo]))
+                }
+            case .githubOwner(let owner): alreadyAdded.insert(owner.owner.lowercased())
+            case .feed: break
+            }
+        }
+        return found.filter { $0.repos.count > 1 && !alreadyAdded.contains($0.id) }
+    }
+}
+
 // MARK: - Catalog
 
 /// What a source currently offers.

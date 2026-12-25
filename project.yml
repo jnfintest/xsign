@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.0"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "0.5.1"
+    CURRENT_PROJECT_VERSION: "10"
     DEVELOPMENT_TEAM: ""
 
 packages:
@@ -42,6 +42,9 @@ targets:
     platform: iOS
     sources:
       - path: XSign
+      # Shown under Settings › Licenses.
+      - path: THIRD-PARTY-NOTICES.md
+        buildPhase: resources
     dependencies:
       - package: XSignCore
       - package: Zsign

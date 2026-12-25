@@ -29,6 +29,7 @@ struct SettingsView: View {
                     Picker("Appearance", selection: $model.settings.appearance) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                     }
+                    row("Licenses", icon: "doc.text.fill", tint: .gray, value: "") { LicensesView() }
                 } footer: {
                     Text("XSign \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                         .font(Theme.mono(.caption))
@@ -470,5 +471,55 @@ struct CertificateImportView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+// MARK: - Licenses
+
+/// The licenses of the open-source packages in the app, from the same file as
+/// in the repository.
+struct LicensesView: View {
+    private static let notices: [LicenseNotice] = {
+        guard let url = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "md"),
+              let markdown = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return LicenseNotice.parse(markdown)
+    }()
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Self.notices) { notice in
+                    NavigationLink(notice.name) { LicenseTextView(notice: notice) }
+                }
+            } footer: {
+                Text("XSign includes these open-source packages. Their licenses ask that these notices come with the app.")
+            }
+        }
+        .font(Theme.mono(.body))
+        .screen()
+        .navigationTitle("Licenses")
+    }
+}
+
+struct LicenseTextView: View {
+    let notice: LicenseNotice
+
+    var body: some View {
+        ScrollView {
+            // Some run to hundreds of paragraphs, so only what's on screen is laid out.
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(notice.paragraphs.indices, id: \.self) { index in
+                    Text(verbatim: notice.paragraphs[index])
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(16)
+        }
+        .screen()
+        .navigationTitle(notice.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

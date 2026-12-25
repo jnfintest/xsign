@@ -45,6 +45,16 @@ public enum SourceError: LocalizedError, Equatable {
     }
 }
 
+extension Error {
+    /// The work was stopped (a task or its request was cancelled), as opposed
+    /// to having failed.
+    public var isCancellation: Bool {
+        if self is CancellationError { return true }
+        let error = self as NSError
+        return error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
+    }
+}
+
 extension HTTPURLResponse {
     func ensureSuccess(data: Data, resource: String) throws {
         switch statusCode {

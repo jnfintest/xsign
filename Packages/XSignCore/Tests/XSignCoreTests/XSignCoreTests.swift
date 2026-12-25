@@ -266,6 +266,19 @@ final class FeedTests: XCTestCase {
     }
 }
 
+final class CancellationTests: XCTestCase {
+    /// A refresh that was stopped says nothing about the source, so it must be
+    /// told apart from one that failed.
+    func testStoppedIsNotFailed() {
+        XCTAssertTrue(CancellationError().isCancellation)
+        XCTAssertTrue(URLError(.cancelled).isCancellation)
+        XCTAssertTrue(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled).isCancellation)
+        XCTAssertFalse(URLError(.timedOut).isCancellation)
+        XCTAssertFalse(NSError(domain: "other", code: NSURLErrorCancelled).isCancellation)
+        XCTAssertFalse(SourceError.rateLimited.isCancellation)
+    }
+}
+
 final class GitHubClientTests: XCTestCase {
     struct StubHTTP: HTTPClient {
         let routes: [String: (Int, String)]

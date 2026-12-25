@@ -281,7 +281,8 @@ final class AppModel: ObservableObject {
         guard let ownerSource = sources.first(where: { $0.id == ownerID }),
               case .githubOwner(let owner) = ownerSource.kind, let catalog = catalogs[ownerID] else { return false }
         var absorbed: Set<UUID> = []
-        for source in sources {
+        var firstPlace: Int?
+        for (place, source) in sources.enumerated() {
             guard case .github(let repo) = source.kind, owner.covers(repo, in: catalog) else { continue }
             let oldKey = "\(source.id.uuidString)|\(repo.appID)"
             // Being installed right now: the next refresh moves it.
@@ -294,8 +295,13 @@ final class AppModel: ObservableObject {
             }
             phases[oldKey] = nil
             absorbed.insert(source.id)
+            if firstPlace == nil { firstPlace = place }
         }
-        guard !absorbed.isEmpty else { return false }
+        guard let firstPlace else { return false }
+        // Take the place of the first one, instead of the end of a long list.
+        if let current = sources.firstIndex(where: { $0.id == ownerID }), current > firstPlace {
+            sources.insert(sources.remove(at: current), at: firstPlace)
+        }
         sources.removeAll { absorbed.contains($0.id) }
         for id in absorbed { store(nil, for: id) }
         persist()
@@ -321,6 +327,17 @@ final class AppModel: ObservableObject {
             Task { await rebuildIndex() }
         }
         return record.id
+    }
+
+    /// Owners whose repos were added one by one, unless kept that way.
+    var combinableOwners: [CombinableOwner] {
+        CombinableOwner.find(in: sources).filter { !settings.separateOwners.contains($0.id) }
+    }
+
+    /// Replaces an owner's single repos with one source for all their apps.
+    func combine(_ owner: CombinableOwner) async throws {
+        let kind = SourceKind.githubOwner(GitHubOwnerSource(owner: owner.owner))
+        addSource(kind, catalog: try await fetchCatalog(kind))
     }
 
     /// Paste-and-go: add the source if needed, then get one of its apps.
@@ -365,6 +382,8 @@ final class AppModel: ObservableObject {
             let absorbed = absorbSingleRepos(into: id)
             if reindex || absorbed { await rebuildIndex() }
         } catch {
+            // Stopped, not failed: the source stays as it was, and still due.
+            guard !error.isCancellation else { return }
             update(source: id) {
                 $0.lastError = error.localizedDescription
                 $0.lastRefreshed = Date()
@@ -392,6 +411,20 @@ final class AppModel: ObservableObject {
         }
         await rebuildIndex()
         return pendingUpdates.filter { !before.contains("\($0.item.id)|\($0.release.id)") }
+    }
+
+    /// Pull to refresh, for one source or all of them. SwiftUI cancels a
+    /// pull's own task when the screen redraws, which showing the progress
+    /// causes, so the work runs in a separate one.
+    func pullToRefresh(_ id: UUID? = nil) async {
+        let work = Task<Void, Never> {
+            if let id {
+                await refresh(id)
+            } else {
+                _ = await refreshAll()
+            }
+        }
+        await work.value
     }
 
     func refreshRateLimit() async {

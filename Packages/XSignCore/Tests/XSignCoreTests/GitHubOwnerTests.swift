@@ -179,6 +179,18 @@ final class GitHubOwnerTests: XCTestCase {
         XCTAssertFalse(owner.covers(GitHubSource(owner: "octocat", repo: "myapp", assetPattern: "*-beta.ipa"), in: catalog))
     }
 
+    func testFindsOwnersWhoseReposWereAddedOneByOne() {
+        func repo(_ owner: String, _ name: String) -> SourceRecord {
+            SourceRecord(kind: .github(GitHubSource(owner: owner, repo: name)), name: name)
+        }
+        let feed = SourceRecord(kind: .feed(FeedSource(url: URL(string: "https://x.example/a.json")!)), name: "Feed")
+        let sources = [repo("octocat", "one"), feed, repo("somebody", "solo"), repo("OctoCat", "two")]
+        XCTAssertEqual(CombinableOwner.find(in: sources), [CombinableOwner(owner: "octocat", repos: ["one", "two"])])
+        // Nothing to suggest once the owner is a source, even if a repo it doesn't list is left.
+        let added = SourceRecord(kind: .githubOwner(GitHubOwnerSource(owner: "Octocat")), name: "Octocat")
+        XCTAssertEqual(CombinableOwner.find(in: sources + [added]), [])
+    }
+
     func testMatchingIgnoresCaseInGitHubNames() {
         XCTAssertTrue(SourceKind.githubOwner(owner).matches(.githubOwner(GitHubOwnerSource(owner: "OctoCat"))))
         XCTAssertTrue(SourceKind.github(GitHubSource(owner: "o", repo: "R")).matches(.github(GitHubSource(owner: "O", repo: "r"))))
