@@ -16,10 +16,13 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
 
 ## Features
 
-- **Repos**: add as many sources as you like. A source is a GitHub repo
-  (paste `github.com/owner/repo` or `owner/repo`) whose releases carry an
-  `.ipa`. It can also be any AltStore / Feather-style source URL, or a
-  single-app XSign feed on your NAS. XSign shows a preview before you add one.
+- **Repos**: add as many sources as you like. Paste a GitHub owner
+  (`github.com/owner` or just `owner`) and every repo of theirs whose releases
+  carry an `.ipa` is listed as an app, including ones published later. A source
+  can also be a single repo (`github.com/owner/repo` or `owner/repo`), any
+  AltStore / Feather-style source URL, or a single-app XSign feed on your NAS.
+  XSign shows a preview before you add one. Adding an owner replaces the
+  single-repo sources it covers; installed apps keep their updates.
   Private repos work with a fine-grained token kept inside XSign (not in the
   keychain, which apps signed with the same profile can share).
 - **Apps**: browse what your sources offer, Feather-style. Each source shows
@@ -97,10 +100,11 @@ release.
 
 ### 3. Set up XSign on the phone
 
-1. **Repos › +**: paste `github.com/<owner>/<repo>` for each of your apps
-   (or any source URL).
-2. **Settings › GitHub**: add a fine-grained token with **Contents:
-   Read-only** on your private repos.
+1. **Settings › GitHub**: if your repos are private, add a fine-grained token
+   with **Contents: Read-only**. Give it **All repositories** so apps you
+   publish later show up too.
+2. **Repos › +**: paste `github.com/<owner>` to get all of your apps (or a
+   single repo, or any source URL).
 3. **Settings › Certificates**: import your `.p12`, its password, and a
    `.mobileprovision` that includes your device.
 4. **Settings › Installer**: download the profile, install it in the Settings
@@ -126,6 +130,9 @@ open the app's page and use **Versions › ⋯ › Mark as Installed**.
   root can't vouch for anything else. You trust it once (Settings ›
   Installer). backloop.dev's shared certificate was revoked and the service
   discontinued in September 2026.
+- For a GitHub owner, XSign checks the 100 most recently updated repos, or 30
+  public ones without a token (GitHub then allows 60 requests an hour, and each
+  repo takes one). Renaming a repo makes it a new app in XSign.
 - Background checks run when iOS allows them. Opening XSign always checks.
 - Icons are taken from loose PNGs in the bundle. Apps whose icons exist only in
   `Assets.car` get a coloured monogram instead.

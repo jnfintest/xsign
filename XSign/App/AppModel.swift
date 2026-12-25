@@ -250,24 +250,71 @@ final class AppModel: ObservableObject {
                 .catalog(for: github)
             if let rate { rateLimit = rate; persist() }
             return catalog
+        case .githubOwner(let owner):
+            // What is already known fills in for repos that can't be read now.
+            let previous = sources.first { $0.kind.matches(kind) }.flatMap { catalogs[$0.id] }
+            let (catalog, rate) = try await GitHubReleaseClient(token: Secrets.get(Secrets.githubTokenKey))
+                .catalog(for: owner, previous: previous)
+            if let rate { rateLimit = rate; persist() }
+            return catalog
         case .feed(let feed):
             return try await FeedClient(token: Secrets.get(Secrets.feedTokenKey)).catalog(for: feed)
         }
     }
 
-    func isAdded(_ kind: SourceKind) -> Bool { sources.contains { $0.kind == kind } }
+    /// The source that already offers what `kind` points at: the same source,
+    /// or for a repo also its owner, once the owner's catalog lists it.
+    private func existingSource(for kind: SourceKind) -> SourceRecord? {
+        if let same = sources.first(where: { $0.kind.matches(kind) }) { return same }
+        guard case .github(let repo) = kind else { return nil }
+        return sources.first { source in
+            guard case .githubOwner(let owner) = source.kind, let catalog = catalogs[source.id] else { return false }
+            return owner.covers(repo, in: catalog)
+        }
+    }
+
+    /// An owner source lists every repo's app itself, so sources for single
+    /// repos of that owner would show the same apps twice. Moves their library
+    /// items over (keeping installed versions and updates) and removes them.
+    /// Returns whether anything changed; the caller rebuilds the index.
+    private func absorbSingleRepos(into ownerID: UUID) -> Bool {
+        guard let ownerSource = sources.first(where: { $0.id == ownerID }),
+              case .githubOwner(let owner) = ownerSource.kind, let catalog = catalogs[ownerID] else { return false }
+        var absorbed: Set<UUID> = []
+        for source in sources {
+            guard case .github(let repo) = source.kind, owner.covers(repo, in: catalog) else { continue }
+            let oldKey = "\(source.id.uuidString)|\(repo.appID)"
+            // Being installed right now: the next refresh moves it.
+            guard jobs[oldKey] == nil else { continue }
+            let newKey = "\(ownerID.uuidString)|\(repo.appID)"
+            let taken = library.contains { $0.catalogKey == newKey }
+            for index in library.indices where library[index].catalogKey == oldKey {
+                library[index].catalogKey = taken ? nil : newKey
+                library[index].sourceName = ownerSource.name
+            }
+            phases[oldKey] = nil
+            absorbed.insert(source.id)
+        }
+        guard !absorbed.isEmpty else { return false }
+        sources.removeAll { absorbed.contains($0.id) }
+        for id in absorbed { store(nil, for: id) }
+        persist()
+        return true
+    }
 
     /// Adds a source (or finds the existing one) and returns its id.
     @discardableResult
     func addSource(_ kind: SourceKind, catalog: SourceCatalog?) -> UUID {
-        if let existing = sources.first(where: { $0.kind == kind }) { return existing.id }
+        if let existing = existingSource(for: kind) { return existing.id }
         var record = SourceRecord(kind: kind, name: catalog?.name ?? kind.address, iconURL: catalog?.iconURL)
         if let catalog {
             store(catalog, for: record.id)
             record.lastRefreshed = Date()
+            record.lastError = catalog.warning
         }
         sources.append(record)
         persist()
+        _ = absorbSingleRepos(into: record.id)
         if catalog == nil {
             Task { await refresh(record.id) }
         } else {
@@ -312,10 +359,11 @@ final class AppModel: ObservableObject {
             update(source: id) {
                 $0.name = catalog.name
                 $0.iconURL = catalog.iconURL ?? $0.iconURL
-                $0.lastError = nil
+                $0.lastError = catalog.warning
                 $0.lastRefreshed = Date()
             }
-            if reindex { await rebuildIndex() }
+            let absorbed = absorbSingleRepos(into: id)
+            if reindex || absorbed { await rebuildIndex() }
         } catch {
             update(source: id) {
                 $0.lastError = error.localizedDescription
@@ -440,7 +488,7 @@ final class AppModel: ObservableObject {
         phases[key] = .downloading(0)
         let request: URLRequest
         switch entry.source.kind {
-        case .github:
+        case .github, .githubOwner:
             request = GitHubReleaseClient(token: Secrets.get(Secrets.githubTokenKey)).downloadRequest(for: release.asset)
         case .feed(let feed):
             var r = URLRequest(url: release.asset.downloadURL)

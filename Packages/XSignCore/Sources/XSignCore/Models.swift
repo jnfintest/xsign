@@ -6,14 +6,18 @@ import Foundation
 public enum SourceKind: Codable, Hashable, Sendable {
     /// A GitHub repository whose releases carry an .ipa (one app per repo).
     case github(GitHubSource)
+    /// A GitHub user or organization: one app for each of its repositories
+    /// whose releases carry an .ipa.
+    case githubOwner(GitHubOwnerSource)
     /// A JSON source over HTTP(S): AltStore/Feather format (many apps) or the
     /// XSign feed format (one app). Works for a homelab / NAS too.
     case feed(FeedSource)
 
-    /// Human-readable address, e.g. `github.com/owner/repo`.
+    /// Human-readable address, e.g. `github.com/owner/repo` or `github.com/owner`.
     public var address: String {
         switch self {
         case .github(let s): return "github.com/\(s.owner)/\(s.repo)"
+        case .githubOwner(let s): return "github.com/\(s.owner)"
         case .feed(let s):
             let text = s.url.absoluteString
             return text.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
@@ -23,12 +27,30 @@ public enum SourceKind: Codable, Hashable, Sendable {
     public var kindLabel: String {
         switch self {
         case .github: return "GitHub"
+        case .githubOwner: return "GitHub owner"
         case .feed: return "Source"
         }
     }
 
-    /// Parses what a user pastes: a GitHub repo URL / `owner/repo`, or any
-    /// other http(s) URL as a JSON source.
+    /// Where one of the source's apps comes from: its own repo for an owner
+    /// source, otherwise the source's address.
+    public func address(of app: CatalogApp) -> String {
+        guard case .githubOwner(let s) = self else { return address }
+        return "github.com/\(app.developer ?? s.owner)/\(app.name)"
+    }
+
+    /// Whether both point at the same thing. GitHub names ignore case.
+    public func matches(_ other: SourceKind) -> Bool {
+        switch (self, other) {
+        case (.github(let a), .github(let b)): return a.appID == b.appID && a.assetPattern == b.assetPattern
+        case (.githubOwner(let a), .githubOwner(let b)):
+            return a.owner.lowercased() == b.owner.lowercased() && a.assetPattern == b.assetPattern
+        default: return self == other
+        }
+    }
+
+    /// Parses what a user pastes: a GitHub repo URL / `owner/repo`, a GitHub
+    /// owner's URL / name, or any other http(s) URL as a JSON source.
     public static func parse(_ input: String) -> SourceKind? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { return nil }
@@ -40,6 +62,11 @@ public enum SourceKind: Codable, Hashable, Sendable {
             return .github(GitHubSource(owner: String(shorthand[0]), repo: String(shorthand[1])))
         }
 
+        // Bare "owner".
+        if isGitHubName(text), text.lowercased() != "localhost" {
+            return .githubOwner(GitHubOwnerSource(owner: text))
+        }
+
         if !text.lowercased().hasPrefix("http://") && !text.lowercased().hasPrefix("https://") {
             text = "https://" + text
         }
@@ -47,13 +74,22 @@ public enum SourceKind: Codable, Hashable, Sendable {
 
         if host == "github.com" || host == "www.github.com" {
             let parts = url.path.split(separator: "/").map(String.init)
-            guard parts.count >= 2 else { return nil }
+            guard let first = parts.first else { return nil }
+            // github.com/orgs/<name>/… is an organization's own page.
+            if first == "orgs", parts.count >= 2 { return .githubOwner(GitHubOwnerSource(owner: parts[1])) }
+            guard parts.count >= 2 else { return .githubOwner(GitHubOwnerSource(owner: first)) }
             var repo = parts[1]
             if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
             return .github(GitHubSource(owner: parts[0], repo: repo))
         }
         guard host.contains(".") || host == "localhost" || url.port != nil else { return nil }
         return .feed(FeedSource(url: url))
+    }
+
+    /// Letters, digits and hyphens (company-managed accounts also have an
+    /// underscore), at most 39 characters.
+    private static func isGitHubName(_ text: String) -> Bool {
+        text.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$", options: .regularExpression) != nil
     }
 }
 
@@ -67,6 +103,29 @@ public struct GitHubSource: Codable, Hashable, Sendable {
         self.owner = owner
         self.repo = repo
         self.assetPattern = assetPattern
+    }
+
+    /// ID of the repo's app in a catalog, the same whether the repo was added
+    /// itself or comes from its owner.
+    public var appID: String { "github:\(owner.lowercased())/\(repo.lowercased())" }
+}
+
+public struct GitHubOwnerSource: Codable, Hashable, Sendable {
+    /// User or organization name.
+    public var owner: String
+    /// Glob matched against release asset names.
+    public var assetPattern: String
+
+    public init(owner: String, assetPattern: String = "*.ipa") {
+        self.owner = owner
+        self.assetPattern = assetPattern
+    }
+
+    /// Whether this owner's catalog already lists the app of a repo that was
+    /// added on its own, which would then show up twice.
+    public func covers(_ source: GitHubSource, in catalog: SourceCatalog) -> Bool {
+        source.owner.lowercased() == owner.lowercased() && source.assetPattern == assetPattern
+            && catalog.apps.contains { $0.id == source.appID }
     }
 }
 
@@ -107,11 +166,14 @@ public struct SourceCatalog: Codable, Hashable, Sendable {
     public var name: String
     public var iconURL: URL?
     public var apps: [CatalogApp]
+    /// Set when only part of the source could be read.
+    public var warning: String?
 
-    public init(name: String, iconURL: URL? = nil, apps: [CatalogApp]) {
+    public init(name: String, iconURL: URL? = nil, apps: [CatalogApp], warning: String? = nil) {
         self.name = name
         self.iconURL = iconURL
         self.apps = apps
+        self.warning = warning
     }
 }
 

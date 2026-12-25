@@ -1,7 +1,7 @@
 import SwiftUI
 import XSignCore
 
-/// The sources XSign pulls apps from: GitHub repos and JSON sources.
+/// The sources XSign pulls apps from: GitHub owners, GitHub repos and JSON sources.
 struct ReposView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingAdd = false
@@ -52,7 +52,7 @@ struct ReposView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "folder.badge.plus").font(.largeTitle).foregroundStyle(Theme.accent)
                 Text("No sources yet").font(.title3.bold())
-                Text("Add a GitHub repository that publishes an .ipa in its releases, or any AltStore / Feather-style source URL. Browse and search their apps under Apps.")
+                Text("Add a GitHub owner to get every app they publish, a single GitHub repository, or any AltStore / Feather-style source URL. Browse and search their apps under Apps.")
                     .font(Theme.mono(.subheadline))
                     .foregroundStyle(.secondary)
                 Button { showingAdd = true } label: {
@@ -88,7 +88,10 @@ struct SourceCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(source.name).font(.headline).lineLimit(1)
-                        if case .github = source.kind { Chip(text: "GitHub", tint: .secondary) }
+                        switch source.kind {
+                        case .github, .githubOwner: Chip(text: "GitHub", tint: .secondary)
+                        case .feed: EmptyView()
+                        }
                     }
                     Text(source.kind.address)
                         .font(Theme.mono(.caption))
@@ -142,11 +145,8 @@ struct SourceDetailView: View {
                     if let error = source.lastError {
                         Card { Label(error, systemImage: "exclamationmark.triangle.fill").font(Theme.mono(.footnote)).foregroundStyle(.orange) }
                     }
-                    if case .github = source.kind {
-                        Card {
-                            Text("XSign reads this repository's releases. The newest release with an .ipa is the current version. Pre-releases are listed as betas and only count as updates if Settings › Updates allows betas.")
-                                .font(Theme.mono(.footnote)).foregroundStyle(.secondary)
-                        }
+                    if let about = explanation(source.kind) {
+                        Card { Text(about).font(Theme.mono(.footnote)).foregroundStyle(.secondary) }
                     }
                     if model.appCount(in: sourceID) > 1 {
                         SearchField(prompt: "Search \(source.name)", text: $search)
@@ -186,6 +186,21 @@ struct SourceDetailView: View {
             }
         } message: {
             Text("Apps you already got stay in your Library, but stop getting updates.")
+        }
+    }
+
+    private func explanation(_ kind: SourceKind) -> String? {
+        let betas = "Pre-releases are listed as betas and only count as updates if Settings › Updates allows betas."
+        switch kind {
+        case .github:
+            return "XSign reads this repository's releases. The newest release with an .ipa is the current version. \(betas)"
+        case .githubOwner:
+            let limit = model.hasGitHubToken
+                ? "the \(GitHubReleaseClient.ownerRepoLimit) most recently updated repositories, including private ones your token can read"
+                : "the \(GitHubReleaseClient.ownerRepoLimitWithoutToken) most recently updated public repositories. Private ones need a token (Settings › GitHub)"
+            return "Every repository with an .ipa in its releases is listed as an app. New ones appear on the next refresh. XSign checks \(limit). \(betas)"
+        case .feed:
+            return nil
         }
     }
 }
@@ -230,7 +245,7 @@ struct AddSourceView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Paste the address of a GitHub repository, or of an AltStore / Feather-style source, and XSign reads its apps. A repo that publishes an .ipa in its releases updates like any other source.")
+                            Text("Paste the address of a GitHub owner to get every app they publish in their releases, now and later. A single GitHub repository or an AltStore / Feather-style source works too.")
                                 .font(Theme.mono(.subheadline))
                             Text("Private repos need a GitHub token (Settings › GitHub). Pre-releases are included and marked as betas.")
                                 .font(Theme.mono(.caption)).foregroundStyle(.secondary)
@@ -240,7 +255,7 @@ struct AddSourceView: View {
                     SectionLabel("Address")
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
-                            TextField("github.com/owner/repo or https://…/source.json", text: $input, axis: .vertical)
+                            TextField("github.com/owner, github.com/owner/repo or https://…/source.json", text: $input, axis: .vertical)
                                 .font(Theme.mono(.body))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -287,6 +302,16 @@ struct AddSourceView: View {
                                 }
                                 ForEach(preview.apps.prefix(Self.previewLimit)) { app in
                                     previewRow(app)
+                                }
+                                if let warning = preview.warning {
+                                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                                        .font(Theme.mono(.caption)).foregroundStyle(.orange)
+                                }
+                                if preview.apps.isEmpty, case .githubOwner = previewKind {
+                                    Text(model.hasGitHubToken
+                                         ? "No repository here has an .ipa in its releases yet. Missing a private one? Check that your token can read it."
+                                         : "No public repository here has an .ipa in its releases yet. Private ones need a token (Settings › GitHub).")
+                                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
                                 }
                                 if preview.apps.count > Self.previewLimit {
                                     Text("+ \(preview.apps.count - Self.previewLimit) more. Add the source to browse and search them all.")

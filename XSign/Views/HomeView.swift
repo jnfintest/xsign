@@ -58,7 +58,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Get set up").font(.title3.bold())
                     step(done: !model.sources.isEmpty, title: "Add a source",
-                         detail: "A GitHub repo or source URL, on the Repos tab.") { model.selectedTab = .repos }
+                         detail: "A GitHub owner, repo or source URL, on the Repos tab.") { model.selectedTab = .repos }
                     step(done: model.activeCertificate != nil, title: "Import a certificate",
                          detail: ".p12 + .mobileprovision, in Settings.") { model.selectedTab = .settings }
                     step(done: model.hasGitHubToken, title: "Add a GitHub token (private repos)",

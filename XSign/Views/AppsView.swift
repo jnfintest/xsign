@@ -37,7 +37,7 @@ struct AppsView: View {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Nothing here yet").font(.headline)
-                    Text("Apps come from your sources. Add a GitHub repo or a source URL on the Repos tab.")
+                    Text("Apps come from your sources. Add a GitHub owner, a repo or a source URL on the Repos tab.")
                         .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
                     Button("Open Repos") { model.selectedTab = .repos }
                         .font(Theme.mono(.subheadline, weight: .semibold))
@@ -358,7 +358,7 @@ struct CatalogAppDetailView: View {
                 SectionLabel("Information")
                 VStack(spacing: 0) {
                     infoRow("Source", entry.source.name)
-                    infoRow("Address", entry.source.kind.address)
+                    infoRow("Address", entry.source.kind.address(of: entry.app))
                     infoRow("Bundle ID", item?.bundleIdentifier.nilIfEmpty ?? entry.app.bundleIdentifier ?? "Read on first download")
                     if let signed = item?.signedCertificateName { infoRow("Signed with", signed) }
                 }

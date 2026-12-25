@@ -120,7 +120,7 @@ struct GitHubSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Paste the address of a GitHub repository on the Repos tab and XSign reads its releases, so a project that publishes an .ipa updates like any other source.")
+                        Text("Paste the address of a GitHub owner or repository on the Repos tab and XSign reads the releases, so projects that publish an .ipa update like any other source.")
                             .font(Theme.mono(.subheadline))
                         Text("Pre-releases are included and marked as betas, so the update rules can leave them alone.")
                             .font(Theme.mono(.caption)).foregroundStyle(.secondary)
@@ -145,7 +145,7 @@ struct GitHubSettingsView: View {
                             }
                         }
                     } else {
-                        Text("Nothing measured yet. Add a GitHub repository as a source and this fills in from the reply.")
+                        Text("Nothing measured yet. Add a GitHub owner or repository as a source and this fills in from the reply.")
                             .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
                     }
                 }
@@ -178,7 +178,7 @@ struct GitHubSettingsView: View {
                 SectionLabel("Making a token")
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("On github.com open Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token. Under Repository access pick the private repos XSign should read and give them Contents: Read-only. Public repos need no permissions at all. Copy the token it shows you once and paste it here.")
+                        Text("On github.com open Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token. Under Repository access pick All repositories, so apps you publish later show up too, or only the private repos XSign should read. Under Permissions add Contents: Read-only. Public repos need no permissions at all. Copy the token it shows you once and paste it here.")
                             .font(Theme.mono(.subheadline))
                         Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!) {
                             Label("Open the token page", systemImage: "arrow.up.right.square")

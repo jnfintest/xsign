@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import XSignCore
 
 final class AppVersionTests: XCTestCase {
@@ -132,8 +135,23 @@ final class SourceInputTests: XCTestCase {
         XCTAssertEqual(SourceKind.parse("https://github.com/octocat/myapp"), expected)
         XCTAssertEqual(SourceKind.parse("github.com/octocat/myapp/releases/tag/v1"), expected)
         XCTAssertEqual(SourceKind.parse(" https://github.com/octocat/myapp.git\n"), expected)
-        XCTAssertNil(SourceKind.parse("https://github.com/octocat"))
+        XCTAssertNil(SourceKind.parse("https://github.com"))
         XCTAssertNil(SourceKind.parse(""))
+    }
+
+    func testParsesGitHubOwnerForms() {
+        let expected = SourceKind.githubOwner(GitHubOwnerSource(owner: "octocat"))
+        XCTAssertEqual(SourceKind.parse("octocat"), expected)
+        XCTAssertEqual(SourceKind.parse(" github.com/octocat\n"), expected)
+        XCTAssertEqual(SourceKind.parse("https://github.com/octocat/"), expected)
+        XCTAssertEqual(SourceKind.parse("https://www.github.com/octocat?tab=repositories"), expected)
+        XCTAssertEqual(SourceKind.parse("https://github.com/orgs/octocat/repositories"), expected)
+        XCTAssertEqual(expected.address, "github.com/octocat")
+        // Not GitHub names.
+        XCTAssertNil(SourceKind.parse("two words"))
+        XCTAssertNil(SourceKind.parse("-octocat"))
+        XCTAssertNil(SourceKind.parse(String(repeating: "a", count: 40)))
+        XCTAssertEqual(SourceKind.parse("localhost"), .feed(FeedSource(url: URL(string: "https://localhost")!)))
     }
 
     func testParsesFeeds() {
