@@ -109,10 +109,9 @@ struct LibraryRow: View {
                 if let phase {
                     PhaseText(phase: phase) { model.dismissPhase(item.jobKey) }
                 } else {
-                    Text("\(item.displayVersion) · \(item.signedCertificateName ?? item.sourceName ?? "imported")")
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     Text(item.signedBundleIdentifier ?? item.bundleIdentifier)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.beta)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }
@@ -152,6 +151,17 @@ struct LibraryRow: View {
         } message: {
             Text("Removes XSign's copies of the IPA. The app on your Home Screen is not touched.")
         }
+    }
+
+    /// The version, plus who signed it if that isn't the certificate named at
+    /// the top of the screen, or where it came from if it isn't signed yet.
+    private var detail: String {
+        guard item.hasSignedCopy, let signer = item.signedCertificateName else {
+            return "\(item.displayVersion) · \(item.sourceName ?? "imported")"
+        }
+        if item.signedCertificateID == model.activeCertificate?.id { return item.displayVersion }
+        // "iPhone Distribution: Name" → "Name"
+        return "\(item.displayVersion) · \(signer.components(separatedBy: ": ").last ?? signer)"
     }
 
     @ViewBuilder
