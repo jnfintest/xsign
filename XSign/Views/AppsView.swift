@@ -1,12 +1,13 @@
 import SwiftUI
 import XSignCore
 
-/// Browse what your sources offer. Like Feather, it doesn't list every app
-/// at once: each source shows its newest few with See All, and search covers
-/// everything, a page at a time.
+/// Browse what your sources offer. It doesn't list every app at once: each
+/// source shows its newest few, picking a source at the top lists all of its
+/// apps, and search covers everything, a page at a time.
 struct AppsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var search = ""
+    @State private var pickedSource: UUID?
 
     private static let previewCount = 4
 
@@ -15,9 +16,11 @@ struct AppsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ScreenHeader(title: "Apps")
-                    SearchField(prompt: "Search \(model.index.count) apps", text: $search)
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenHeader(title: "Apps",
+                                 detail: model.sources.isEmpty ? nil : "From \(model.sources.count.counted("source"))")
+                    SearchField(prompt: "Search \(searchCount.counted("app"))", text: $search)
+                    if model.sources.count > 1 { sourcePicker }
                     content
                 }
                 .padding(.horizontal, 16)
@@ -31,6 +34,48 @@ struct AppsView: View {
         }
     }
 
+    /// The source picked at the top, unless it was removed meanwhile.
+    private var picked: SourceRecord? {
+        model.sources.first { $0.id == pickedSource }
+    }
+
+    private var searchCount: Int {
+        guard let picked else { return model.index.count }
+        return model.index.count(in: picked.id)
+    }
+
+    private var sourcePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                sourceChip("All apps", id: nil)
+                ForEach(model.sources) { sourceChip($0.name, id: $0.id) }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.horizontal, -16)
+        .padding(.vertical, -6)
+    }
+
+    private func sourceChip(_ title: String, id: UUID?) -> some View {
+        let isPicked = picked?.id == id
+        return Button {
+            Haptics.tap()
+            pickedSource = id
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .foregroundStyle(isPicked ? Theme.accentText : Color.primary)
+                .background(isPicked ? Theme.accentTint : Theme.card, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+
     @ViewBuilder
     private var content: some View {
         if model.sources.isEmpty {
@@ -38,17 +83,16 @@ struct AppsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Nothing here yet").font(.headline)
                     Text("Apps come from your sources. Add a GitHub owner, a repo or a source URL on the Repos tab.")
-                        .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
-                    Button("Open Repos") { model.selectedTab = .repos }
-                        .font(Theme.mono(.subheadline, weight: .semibold))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ActionPill(title: "Open Repos") { model.selectedTab = .repos }
                 }
             }
-        } else if !query.isEmpty {
-            CatalogResultsList(query: query, sourceID: nil)
         } else if !model.catalogsLoaded {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
+        } else if !query.isEmpty || picked != nil {
+            CatalogResultsList(query: query, sourceID: picked?.id)
         } else {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(model.sources) { source in
                     sourceSection(source)
                 }
@@ -58,33 +102,28 @@ struct AppsView: View {
 
     @ViewBuilder
     private func sourceSection(_ source: SourceRecord) -> some View {
-        let count = model.index.count(in: source.id)
         NavigationLink(value: source.id) {
-            HStack(spacing: 10) {
-                AppIconView(name: source.name, iconURL: source.iconURL, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(source.name).font(.headline).lineLimit(1)
-                    Text("\(count) app\(count == 1 ? "" : "s")")
-                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+            SectionLabel(source.name, trailing: AnyView(
+                HStack(spacing: 4) {
+                    Text(model.index.count(in: source.id).counted("app"))
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                 }
-                Spacer()
-                if count > Self.previewCount {
-                    Text("See All").font(Theme.mono(.caption, weight: .bold)).foregroundStyle(Theme.accent)
-                }
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 4)
-            .padding(.top, 6)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.accentText)
+                .fixedSize()
+            ))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
 
         let newest = model.index.newest(in: source.id, limit: Self.previewCount)
         if newest.isEmpty {
-            Text(model.refreshingSources.contains(source.id) ? "Loading…" : (source.lastError ?? "No installable apps."))
-                .font(Theme.mono(.caption)).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Card {
+                Text(model.refreshingSources.contains(source.id) ? "Loading…" : (source.lastError ?? "No installable apps."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
         } else {
-            ForEach(newest) { entry in
+            RowList(items: newest, inset: 72) { entry in
                 NavigationLink(value: entry) { CatalogRow(entry: entry) }.buttonStyle(.plain)
             }
         }
@@ -100,7 +139,6 @@ struct SearchField: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(prompt, text: $text)
-                .font(Theme.mono(.body))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -110,15 +148,15 @@ struct SearchField: View {
                     .accessibilityLabel("Clear")
             }
         }
-        .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.stroke))
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(Theme.card, in: Capsule())
     }
 }
 
 /// Apps matching a query (in one source or all), a page at a time. Matching
-/// runs off the main thread, so typing stays smooth with huge sources. Put it
-/// in a lazy stack inside a ScrollView.
+/// runs off the main thread, so typing stays smooth with huge sources. Goes
+/// inside a ScrollView.
 struct CatalogResultsList: View {
     @EnvironmentObject private var model: AppModel
     let query: String
@@ -145,27 +183,36 @@ struct CatalogResultsList: View {
     var body: some View {
         let current = Query(text: query, sourceID: sourceID)
         let index = model.index
-        LazyVStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if let results {
                 let matches = results.matches
                 if matches.isEmpty {
                     Text(query.isEmpty ? "No installable apps found yet." : "No matches.")
-                        .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                         .padding(.top, 8)
+                        .padding(.horizontal, 4)
                 } else {
                     SectionLabel(query.isEmpty
-                                 ? "\(matches.count) app\(matches.count == 1 ? "" : "s")"
-                                 : "\(matches.count) match\(matches.count == 1 ? "" : "es")")
-                    ForEach(results.index.entries(at: matches.prefix(limit))) { entry in
-                        NavigationLink(value: entry) { CatalogRow(entry: entry) }.buttonStyle(.plain)
+                                 ? matches.count.counted("app")
+                                 : "\(matches.count.formatted()) match\(matches.count == 1 ? "" : "es")")
+                    let entries = results.index.entries(at: matches.prefix(limit))
+                    LazyVStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            ListRow(isFirst: entry.id == entries.first?.id, inset: 72) {
+                                NavigationLink(value: entry) { CatalogRow(entry: entry, showsSource: sourceID == nil) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                        if matches.count > limit {
+                            // Reaching the end of the page loads the next one.
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .onAppear { limit += Self.pageSize }
+                        }
                     }
-                    if matches.count > limit {
-                        // Reaching the end of the page loads the next one.
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .onAppear { limit += Self.pageSize }
-                    }
+                    .padding(.vertical, 4)
+                    .cardSurface()
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 16)
@@ -188,47 +235,43 @@ struct CatalogResultsList: View {
     }
 }
 
-/// App card with GET / UPDATE / REINSTALL.
+/// An app with Get, Update or Reinstall.
 struct CatalogRow: View {
     @EnvironmentObject private var model: AppModel
     let entry: CatalogEntry
+    /// Off where the list is already about one source.
+    var showsSource = false
 
     var body: some View {
         let item = model.libraryItem(for: entry)
         let phase = model.phase(for: entry.key)
         let latest = model.latestRelease(for: entry)
-        Card(padding: 14) {
-            HStack(spacing: 14) {
-                AppIconView(name: entry.app.name, iconFileName: item?.iconFileName, iconURL: entry.app.iconURL,
-                            tintHex: entry.app.tintHex, size: 58)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.app.name).font(.headline).lineLimit(1)
-                    if let phase {
-                        PhaseText(phase: phase) { model.dismissPhase(entry.key) }
-                    } else {
-                        HStack(spacing: 6) {
-                            Text(latest.map { "v\($0.displayVersion)" } ?? "no .ipa")
-                                .font(Theme.mono(.caption)).foregroundStyle(.secondary)
-                            if latest?.isPrerelease == true { Chip(text: "beta", tint: Theme.beta) }
-                        }
-                        Label(entry.source.name, systemImage: "shippingbox")
-                            .font(Theme.mono(.caption))
-                            .foregroundStyle(Theme.beta)
-                            .lineLimit(1)
+        let hasUpdate = model.hasUpdate(entry)
+        HStack(spacing: 12) {
+            AppIconView(name: entry.app.name, iconFileName: item?.iconFileName, iconURL: entry.app.iconURL,
+                        tintHex: entry.app.tintHex, size: 46)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.app.name).font(.body.weight(.medium)).lineLimit(1)
+                if let phase {
+                    PhaseText(phase: phase) { model.dismissPhase(entry.key) }
+                } else {
+                    VersionText(installed: hasUpdate ? item?.installed?.displayVersion : nil,
+                                latest: latest?.displayVersion ?? "No .ipa", isBeta: latest?.isPrerelease == true)
+                    if showsSource {
+                        Text(entry.source.name).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                Spacer(minLength: 6)
-                if latest != nil {
-                    ActionPill(title: buttonTitle(item), prominent: item?.installed == nil || model.hasUpdate(entry), phase: phase,
-                               action: { model.get(entry) }, cancel: { model.cancel(entry.key) })
-                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if latest != nil {
+                ActionPill(title: item?.installed == nil ? "Get" : (hasUpdate ? "Update" : "Reinstall"),
+                           kind: item?.installed == nil || hasUpdate ? .tinted : .quiet, phase: phase,
+                           action: { model.get(entry) }, cancel: { model.cancel(entry.key) })
             }
         }
-    }
-
-    private func buttonTitle(_ item: LibraryItem?) -> String {
-        guard let item, item.installed != nil else { return "Get" }
-        return model.hasUpdate(entry) ? "Update" : "Reinstall"
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
     }
 }
 
@@ -245,7 +288,7 @@ struct CatalogAppDetailView: View {
                 ProgressView().padding(32)
             } else {
                 Text("This app is no longer offered by its source.")
-                    .font(Theme.mono(.subheadline)).foregroundStyle(.secondary).padding(32)
+                    .font(.subheadline).foregroundStyle(.secondary).padding(32)
             }
         }
         .screen()
@@ -264,11 +307,11 @@ struct CatalogAppDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.app.name).font(.title2.bold())
                     Text(entry.app.developer ?? entry.source.name)
-                        .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     if latest != nil {
                         ActionPill(title: item?.installed == nil ? "Get" : (model.hasUpdate(entry) ? "Update" : "Reinstall"),
-                                   phase: phase, action: { model.get(entry) }, cancel: { model.cancel(entry.key) })
+                                   kind: .solid, phase: phase, action: { model.get(entry) }, cancel: { model.cancel(entry.key) })
                     }
                 }
             }
@@ -276,17 +319,17 @@ struct CatalogAppDetailView: View {
             if let phase { StatusBanner(phase: phase) { model.dismissPhase(entry.key) } }
 
             HStack(spacing: 0) {
-                stat("INSTALLED", item?.installed?.displayVersion ?? "—")
+                stat("Installed", item?.installed?.displayVersion ?? "—")
                 Divider().frame(height: 32)
-                stat("LATEST", latest?.displayVersion ?? "—")
+                stat("Latest", latest?.displayVersion ?? "—")
                 Divider().frame(height: 32)
-                stat("SIZE", latest?.asset.size?.byteString ?? "—")
+                stat("Size", latest?.asset.size?.byteString ?? "—")
             }
             .padding(.vertical, 12)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .cardSurface()
 
             if let summary = entry.app.subtitle ?? entry.app.summary, !summary.isEmpty {
-                Text(summary).font(Theme.mono(.subheadline))
+                Text(summary).font(.subheadline)
             }
 
             if let latest {
@@ -295,11 +338,11 @@ struct CatalogAppDetailView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("v\(latest.displayVersion)").font(Theme.mono(.subheadline, weight: .semibold))
-                                if latest.isPrerelease { Chip(text: "beta", tint: Theme.beta) }
+                                Text(latest.displayVersion).font(.subheadline.weight(.semibold))
+                                if latest.isPrerelease { BetaTag() }
                                 Spacer()
                                 if let date = latest.publishedAt {
-                                    Text(date.relative).font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                    Text(date.relative).font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                             if let notes = latest.notes, !notes.isEmpty {
@@ -314,44 +357,40 @@ struct CatalogAppDetailView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel("Versions")
-                VStack(spacing: 0) {
-                    ForEach(entry.app.versions.prefix(15)) { release in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(release.displayVersion).font(Theme.mono(.subheadline, weight: .semibold))
-                                    if release.isPrerelease { Chip(text: "beta", tint: Theme.beta) }
-                                    if release.id == item?.installed?.releaseID { Chip(text: "installed", tint: .green) }
-                                }
-                                if let date = release.publishedAt {
-                                    Text(date.formatted(date: .abbreviated, time: .omitted))
-                                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
-                                }
+                RowList(items: Array(entry.app.versions.prefix(15)), inset: 14) { release in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(release.displayVersion).font(.subheadline.weight(.semibold))
+                                if release.isPrerelease { BetaTag() }
+                                if release.id == item?.installed?.releaseID { Chip(text: "installed", tint: Theme.good) }
                             }
-                            Spacer()
-                            Menu {
-                                Button { model.get(entry, release: release) } label: {
-                                    Label("Sign & Install This Version", systemImage: "arrow.down.circle")
-                                }
-                                Button { model.markInstalled(entry, release: release) } label: {
-                                    Label("Mark as Installed", systemImage: "checkmark.circle")
-                                }
-                                if let page = release.pageURL {
-                                    Link(destination: page) { Label("Open Release Page", systemImage: "safari") }
-                                }
-                            } label: {
-                                Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(Theme.accent)
+                            if let date = release.publishedAt {
+                                Text(date.formatted(date: .abbreviated, time: .omitted))
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
-                            .disabled(phase?.isBusy == true)
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 14)
-                        Divider().padding(.leading, 14)
+                        Spacer()
+                        Menu {
+                            Button { model.get(entry, release: release) } label: {
+                                Label("Sign & Install This Version", systemImage: "arrow.down.circle")
+                            }
+                            Button { model.markInstalled(entry, release: release) } label: {
+                                Label("Mark as Installed", systemImage: "checkmark.circle")
+                            }
+                            if let page = release.pageURL {
+                                Link(destination: page) { Label("Open Release Page", systemImage: "safari") }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(Theme.accentText)
+                        }
+                        .disabled(phase?.isBusy == true)
                     }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 14)
                 }
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Installed some other way? Use Mark as Installed on that version so XSign knows what's on the phone.")
-                    .font(Theme.mono(.caption2)).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -359,33 +398,35 @@ struct CatalogAppDetailView: View {
                 VStack(spacing: 0) {
                     infoRow("Source", entry.source.name)
                     infoRow("Address", entry.source.kind.address(of: entry.app))
-                    infoRow("Bundle ID", item?.bundleIdentifier.nilIfEmpty ?? entry.app.bundleIdentifier ?? "Read on first download")
-                    if let signed = item?.signedCertificateName { infoRow("Signed with", signed) }
+                    let signed = item?.signedCertificateName
+                    infoRow("Bundle ID", item?.bundleIdentifier.nilIfEmpty ?? entry.app.bundleIdentifier ?? "Read on first download",
+                            isLast: signed == nil)
+                    if let signed { infoRow("Signed with", signed, isLast: true) }
                 }
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .cardSurface()
             }
         }
     }
 
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Text(title).font(Theme.mono(.caption2, weight: .semibold)).foregroundStyle(.secondary)
-            Text(value).font(Theme.mono(.subheadline, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(title).font(.footnote).foregroundStyle(.secondary)
+            Text(value).font(.system(.body, design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func infoRow(_ title: String, _ value: String) -> some View {
+    private func infoRow(_ title: String, _ value: String, isLast: Bool = false) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).foregroundStyle(.secondary)
                 Spacer(minLength: 16)
                 Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
             }
-            .font(Theme.mono(.footnote))
+            .font(.subheadline)
             .padding(.vertical, 11)
             .padding(.horizontal, 14)
-            Divider().padding(.leading, 14)
+            if !isLast { Divider().padding(.leading, 14) }
         }
     }
 
@@ -404,17 +445,17 @@ struct StatusBanner: View {
         HStack(spacing: 12) {
             switch phase {
             case .finished:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title2)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good).font(.title2)
             case .failed:
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).font(.title2)
             default:
                 ProgressRing(progress: phase.progress).frame(width: 24, height: 24)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(phase.label).font(Theme.mono(.subheadline, weight: .semibold))
+                Text(phase.label).font(.subheadline.weight(.semibold))
                 if phase == .waitingForPrompt {
                     Text("Tap Install on the iOS prompt. The app lands on your Home Screen.")
-                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -424,7 +465,7 @@ struct StatusBanner: View {
             }
         }
         .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .cardSurface()
     }
 }
 

@@ -32,10 +32,9 @@ struct SettingsView: View {
                     row("Licenses", icon: "doc.text.fill", tint: .gray, value: "") { LicensesView() }
                 } footer: {
                     Text("XSign \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
-                        .font(Theme.mono(.caption))
+                        .font(.footnote)
                 }
             }
-            .font(Theme.mono(.body))
             .screen()
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -54,7 +53,7 @@ struct SettingsView: View {
                     .background(tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 Text(title)
                 Spacer()
-                Text(value).font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                Text(value).font(.subheadline).foregroundStyle(.secondary)
             }
         }
     }
@@ -78,18 +77,18 @@ struct CertificatesView: View {
                                 Text([certificate.teamName, certificate.expiryText,
                                       certificate.deviceCount > 0 ? "\(certificate.deviceCount) devices" : nil]
                                     .compactMap { $0 }.joined(separator: " · "))
-                                    .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary)
                                 if let appID = certificate.applicationIdentifier {
-                                    Text(appID).font(Theme.mono(.caption2)).foregroundStyle(.secondary)
+                                    Text(appID).font(.caption).foregroundStyle(.secondary)
                                 }
                                 if let profile = certificate.profile {
                                     Text("App Group: \(profile.hasAppGroup ? "Yes" : "No") · Shared keychain: \(profile.hasSharedKeychain ? "Yes" : "No")")
-                                        .font(Theme.mono(.caption2)).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
                             if model.activeCertificate?.id == certificate.id {
-                                Image(systemName: "checkmark").foregroundStyle(Theme.accent)
+                                Image(systemName: "checkmark").foregroundStyle(Theme.accentText)
                             }
                         }
                     }
@@ -102,7 +101,6 @@ struct CertificatesView: View {
                 Text("A .p12 identity and a .mobileprovision that includes this iPhone. The checked one signs everything. Passwords stay inside XSign, where apps it signs can't read them. Widgets and app extensions need an App Group or a shared keychain.")
             }
         }
-        .font(Theme.mono(.body))
         .screen()
         .navigationTitle("Certificates")
         .sheet(isPresented: $showingImport) { CertificateImportView() }
@@ -122,9 +120,9 @@ struct GitHubSettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Paste the address of a GitHub owner or repository on the Repos tab and XSign reads the releases, so projects that publish an .ipa update like any other source.")
-                            .font(Theme.mono(.subheadline))
+                            .font(.subheadline)
                         Text("Pre-releases are included and marked as betas, so the update rules can leave them alone.")
-                            .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
 
@@ -134,20 +132,20 @@ struct GitHubSettingsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text("\(rate.remaining)").font(.system(size: 30, weight: .bold, design: .rounded))
-                                Text("of \(rate.limit) left this hour").font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
+                                Text("of \(rate.limit) left this hour").font(.subheadline).foregroundStyle(.secondary)
                             }
                             ProgressView(value: Double(rate.remaining), total: Double(max(rate.limit, 1)))
-                                .tint(rate.remaining < rate.limit / 10 ? .orange : Theme.accent)
+                                .tint(rate.remaining < rate.limit / 10 ? Theme.warn : Theme.accent)
                             Text("Resets \(rate.resetAt.formatted(date: .omitted, time: .shortened)) · measured \(rate.measuredAt.relative)")
-                                .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.secondary)
                             if rate.isAnonymous {
                                 Text("No token in use: GitHub allows 60 requests an hour and private repos can't be read.")
-                                    .font(Theme.mono(.caption)).foregroundStyle(.orange)
+                                    .font(.footnote).foregroundStyle(Theme.warn)
                             }
                         }
                     } else {
                         Text("Nothing measured yet. Add a GitHub owner or repository as a source and this fills in from the reply.")
-                            .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
 
@@ -155,7 +153,6 @@ struct GitHubSettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         SecureField("ghp_… or github_pat_…", text: $token)
-                            .font(Theme.mono(.body))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .padding(12)
@@ -163,16 +160,16 @@ struct GitHubSettingsView: View {
                             .onChange(of: token) { _ in saved = false }
                         HStack {
                             Button(saved ? "Saved" : "Save", action: save)
-                                .font(Theme.mono(.body, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .disabled(token == (Secrets.get(Secrets.githubTokenKey) ?? ""))
                             Spacer()
                             if !token.isEmpty {
                                 Button("Remove", role: .destructive) { token = ""; save() }
-                                    .font(Theme.mono(.caption))
+                                    .font(.footnote)
                             }
                         }
                         Text("Kept inside XSign, out of preferences and out of the keychain other apps can share.")
-                            .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
 
@@ -180,10 +177,10 @@ struct GitHubSettingsView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("On github.com open Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token. Under Repository access pick All repositories, so apps you publish later show up too, or only the private repos XSign should read. Under Permissions add Contents: Read-only. Public repos need no permissions at all. Copy the token it shows you once and paste it here.")
-                            .font(Theme.mono(.subheadline))
+                            .font(.subheadline)
                         Link(destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!) {
                             Label("Open the token page", systemImage: "arrow.up.right.square")
-                                .font(Theme.mono(.subheadline, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                         }
                     }
                 }
@@ -225,7 +222,6 @@ struct UpdateSettingsView: View {
                 Text("XSign refreshes every source when opened and periodically in the background, and notifies you with a one-tap Update action.")
             }
         }
-        .font(Theme.mono(.body))
         .screen()
         .navigationTitle("Updates")
     }
@@ -246,19 +242,19 @@ struct InstallerSettingsView: View {
                 HStack {
                     Text("Status")
                     Spacer()
-                    Text(statusText).font(Theme.mono(.caption, weight: .semibold)).foregroundStyle(statusTint)
+                    Text(statusText).font(.footnote.weight(.semibold)).foregroundStyle(statusTint)
                 }
                 if let pack = model.sslPack {
                     HStack {
                         Text("Certificate")
                         Spacer()
-                        Text(pack.rootName).font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                        Text(pack.rootName).font(.footnote).foregroundStyle(.secondary)
                     }
                     HStack {
                         Text("Valid until")
                         Spacer()
                         Text(pack.expiresAt.formatted(date: .abbreviated, time: .omitted))
-                            .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             } footer: {
@@ -292,7 +288,7 @@ struct InstallerSettingsView: View {
             Section {
                 Button("Check Again") { Task { await model.refreshInstallTrust() } }
                 Button("Make New Certificate", role: .destructive) { confirmNew = true }
-                if let message { Text(message).font(Theme.mono(.caption)).foregroundStyle(.secondary) }
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } footer: {
                 Text("A new certificate has to be trusted again. Remove the old profile in VPN & Device Management afterwards.")
             }
@@ -300,7 +296,6 @@ struct InstallerSettingsView: View {
                 Button("Clear Temporary Files") { AppPaths.clearWork() }
             }
         }
-        .font(Theme.mono(.body))
         .screen()
         .navigationTitle("Installer")
         .task {
@@ -332,12 +327,12 @@ struct InstallerSettingsView: View {
         }
     }
 
-    private var statusTint: Color { model.installTrusted == true ? .green : .orange }
+    private var statusTint: Color { model.installTrusted == true ? Theme.good : Theme.warn }
 
     private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(number)").font(Theme.mono(.caption, weight: .bold)).foregroundStyle(Theme.accent)
-            Text(text).font(Theme.mono(.caption))
+            Text("\(number)").font(.footnote.weight(.bold)).foregroundStyle(Theme.accentText)
+            Text(text).font(.footnote)
         }
     }
 }
@@ -374,7 +369,6 @@ struct HomelabSettingsView: View {
                 Text("Any source URL on your network works on the Repos tab, e.g. https://nas.local/apps/source.json in AltStore or XSign feed format. This token is sent as a Bearer header to sources set to use it.")
             }
         }
-        .font(Theme.mono(.body))
         .screen()
         .navigationTitle("Homelab")
     }
@@ -428,11 +422,11 @@ struct CertificateImportView: View {
         Button { error = nil; showPicker = true } label: {
             HStack {
                 Image(systemName: file == nil ? "doc.badge.plus" : "checkmark.circle.fill")
-                    .foregroundStyle(file == nil ? Theme.accent : Color.green)
+                    .foregroundStyle(file == nil ? Theme.accentText : Theme.good)
                 Text(title).foregroundStyle(.primary)
                 Spacer()
                 Text(file?.name ?? "Choose…")
-                    .font(Theme.mono(.caption))
+                    .font(.footnote)
                     .foregroundStyle(file == nil ? Theme.accent : .secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -495,7 +489,6 @@ struct LicensesView: View {
                 Text("XSign includes these open-source packages. Their licenses ask that these notices come with the app.")
             }
         }
-        .font(Theme.mono(.body))
         .screen()
         .navigationTitle("Licenses")
     }

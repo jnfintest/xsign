@@ -10,22 +10,21 @@ struct ReposView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ScreenHeader(title: "Repos", leading: {
-                        CircleButton(systemImage: "arrow.clockwise") { Task { await model.refreshAll() } }
-                            .opacity(model.sources.isEmpty ? 0 : 1)
-                    }, trailing: {
-                        CircleButton(systemImage: "plus") { addInput = ""; showingAdd = true }
-                    })
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenHeader(title: "Repos", detail: headerDetail) {
+                        if !model.sources.isEmpty { RefreshButton() }
+                        CircleButton(systemImage: "plus", label: "Add source", prominent: true) {
+                            addInput = ""
+                            showingAdd = true
+                        }
+                    }
 
                     if model.sources.isEmpty {
                         emptyState
                     } else {
-                        SectionLabel("\(model.sources.count) source\(model.sources.count == 1 ? "" : "s")",
-                                     trailing: model.isRefreshing ? AnyView(ProgressView()) : nil)
                         ForEach(model.combinableOwners) { CombineCard(owner: $0) }
-                        ForEach(model.sources) { source in
-                            NavigationLink(value: source.id) { SourceCard(source: source) }
+                        RowList(items: model.sources, inset: 70) { source in
+                            NavigationLink(value: source.id) { SourceRow(source: source) }
                                 .buttonStyle(.plain)
                                 .contextMenu { menu(for: source) }
                         }
@@ -48,23 +47,24 @@ struct ReposView: View {
         }
     }
 
+    /// "7 sources · updated 2 min. ago"
+    private var headerDetail: String? {
+        guard !model.sources.isEmpty else { return nil }
+        let count = model.sources.count.counted("source")
+        if model.isRefreshing { return "\(count) · refreshing…" }
+        guard let last = model.sources.compactMap(\.lastRefreshed).max() else { return count }
+        return "\(count) · updated \(last.relative)"
+    }
+
     private var emptyState: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "folder.badge.plus").font(.largeTitle).foregroundStyle(Theme.accent)
+                Image(systemName: "folder.badge.plus").font(.largeTitle).foregroundStyle(Theme.accentText)
                 Text("No sources yet").font(.title3.bold())
                 Text("Add a GitHub owner to get every app they publish, a single GitHub repository, or any AltStore / Feather-style source URL. Browse and search their apps under Apps.")
-                    .font(Theme.mono(.subheadline))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button { showingAdd = true } label: {
-                    Label("Add Source", systemImage: "plus")
-                        .font(Theme.mono(.body, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
+                WideButton(title: "Add Source") { showingAdd = true }
             }
         }
     }
@@ -86,29 +86,19 @@ struct CombineCard: View {
 
     var body: some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("\(owner.repos.count) sources are repos of \(owner.owner)").font(.headline)
-                Text("Combine them into one source with every app \(owner.owner) publishes, including new ones. Apps you already got keep their updates.")
-                    .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(owner.repos.count) sources are repos of \(owner.owner)").font(.body.weight(.semibold))
+                    Text("One source can list every app \(owner.owner) publishes, including new ones. Your apps keep their updates.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if let error {
-                    Text(error).font(Theme.mono(.caption)).foregroundStyle(.orange)
+                    Text(error).font(.footnote).foregroundStyle(Theme.warn)
                 }
-                HStack(spacing: 18) {
-                    Button { combine() } label: {
-                        Text("Combine")
-                            .font(Theme.mono(.subheadline, weight: .semibold))
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 16)
-                            .background(Theme.accent, in: Capsule())
-                            .foregroundStyle(.white)
-                    }
-                    Button("Keep Separate") { model.settings.separateOwners.insert(owner.id) }
-                        .font(Theme.mono(.subheadline))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    if combining { ProgressView() }
+                HStack(spacing: 8) {
+                    WideButton(title: combining ? "Combining…" : "Combine") { combine() }
+                    WideButton(title: "Keep Separate", prominent: false) { model.settings.separateOwners.insert(owner.id) }
                 }
-                .buttonStyle(.plain)
                 .disabled(combining)
             }
         }
@@ -129,44 +119,46 @@ struct CombineCard: View {
     }
 }
 
-struct SourceCard: View {
+/// One source: how many apps it has, or what went wrong and a way to retry.
+struct SourceRow: View {
     @EnvironmentObject private var model: AppModel
     let source: SourceRecord
 
     var body: some View {
-        let appCount = model.appCount(in: source.id)
-        Card {
-            HStack(spacing: 14) {
-                AppIconView(name: source.name, iconURL: source.iconURL, size: 52)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(source.name).font(.headline).lineLimit(1)
-                        switch source.kind {
-                        case .github, .githubOwner: Chip(text: "GitHub", tint: .secondary)
-                        case .feed: EmptyView()
-                        }
-                    }
+        let refreshing = model.refreshingSources.contains(source.id)
+        HStack(spacing: 12) {
+            AppIconView(name: source.name, iconURL: source.iconURL, size: 44)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(source.name).font(.body.weight(.medium)).lineLimit(1)
+                if let error = source.lastError, !refreshing {
+                    Text(error).font(.footnote).foregroundStyle(Theme.warn).lineLimit(2)
+                } else {
                     Text(source.kind.address)
-                        .font(Theme.mono(.caption))
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if model.refreshingSources.contains(source.id) {
-                        Text("Refreshing…").font(Theme.mono(.caption)).foregroundStyle(Theme.accent)
-                    } else if let error = source.lastError {
-                        Text(error).font(Theme.mono(.caption)).foregroundStyle(.orange).lineLimit(2)
-                    } else if !model.catalogsLoaded {
-                        Text("Loading…").font(Theme.mono(.caption)).foregroundStyle(.secondary)
-                    } else {
-                        Text("\(appCount) app\(appCount == 1 ? "" : "s")\(source.lastRefreshed.map { " · \($0.relative)" } ?? "")")
-                            .font(Theme.mono(.caption))
-                            .foregroundStyle(.secondary)
-                    }
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if refreshing || !model.catalogsLoaded {
+                ProgressView()
+            } else if source.lastError != nil {
+                ActionPill(title: "Retry") { Task { await model.refresh(source.id) } }
+            } else {
+                let count = model.appCount(in: source.id)
+                Text(count.formatted())
+                    .font(.system(.body, design: .rounded).weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .accessibilityLabel(count.counted("app"))
+            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
+        .frame(minHeight: 50)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
     }
 }
 
@@ -186,20 +178,20 @@ struct SourceDetailView: View {
                         AppIconView(name: source.name, iconURL: source.iconURL, size: 64)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(source.name).font(.title2.bold())
-                            Text(source.kind.address).font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                            Text(source.kind.address).font(.footnote).foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                             if model.refreshingSources.contains(sourceID) {
-                                Text("Refreshing…").font(Theme.mono(.caption)).foregroundStyle(Theme.accent)
+                                Text("Refreshing…").font(.footnote).foregroundStyle(Theme.accentText)
                             } else if let refreshed = source.lastRefreshed {
-                                Text("Updated \(refreshed.relative)").font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                Text("Updated \(refreshed.relative)").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
                     if let error = source.lastError {
-                        Card { Label(error, systemImage: "exclamationmark.triangle.fill").font(Theme.mono(.footnote)).foregroundStyle(.orange) }
+                        Card { Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.warn) }
                     }
                     if let about = explanation(source.kind) {
-                        Card { Text(about).font(Theme.mono(.footnote)).foregroundStyle(.secondary) }
+                        Card { Text(about).font(.footnote).foregroundStyle(.secondary) }
                     }
                     if model.appCount(in: sourceID) > 1 {
                         SearchField(prompt: "Search \(source.name)", text: $search)
@@ -299,9 +291,9 @@ struct AddSourceView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Paste the address of a GitHub owner to get every app they publish in their releases, now and later. A single GitHub repository or an AltStore / Feather-style source works too.")
-                                .font(Theme.mono(.subheadline))
+                                .font(.subheadline)
                             Text("Private repos need a GitHub token (Settings › GitHub). Pre-releases are included and marked as betas.")
-                                .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
 
@@ -309,7 +301,6 @@ struct AddSourceView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             TextField("github.com/owner, github.com/owner/repo or https://…/source.json", text: $input, axis: .vertical)
-                                .font(Theme.mono(.body))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .keyboardType(.URL)
@@ -324,21 +315,21 @@ struct AddSourceView: View {
                                 .buttonBorderShape(.capsule)
                                 Spacer()
                                 if let parsed {
-                                    Chip(text: parsed.kindLabel, systemImage: "checkmark", tint: .green)
+                                    Chip(text: parsed.kindLabel, systemImage: "checkmark", tint: Theme.good)
                                 } else if !input.isEmpty {
-                                    Chip(text: "Not an address", tint: .orange)
+                                    Chip(text: "Not an address", tint: Theme.warn)
                                 }
                             }
                             if isFeed {
                                 Toggle("Send homelab token", isOn: $useFeedToken)
-                                    .font(Theme.mono(.subheadline))
+                                    .font(.subheadline)
                                     .onChange(of: useFeedToken) { _ in preview = nil; error = nil }
                             }
                         }
                     }
 
                     if let error {
-                        Card { Label(error, systemImage: "xmark.octagon.fill").font(Theme.mono(.footnote)).foregroundStyle(.red) }
+                        Card { Label(error, systemImage: "xmark.octagon.fill").font(.footnote).foregroundStyle(.red) }
                     }
 
                     if let preview {
@@ -349,8 +340,8 @@ struct AddSourceView: View {
                                     AppIconView(name: preview.name, iconURL: preview.iconURL, size: 44)
                                     VStack(alignment: .leading) {
                                         Text(preview.name).font(.headline)
-                                        Text("\(preview.apps.count) app\(preview.apps.count == 1 ? "" : "s")")
-                                            .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                        Text(preview.apps.count.counted("app"))
+                                            .font(.footnote).foregroundStyle(.secondary)
                                     }
                                 }
                                 ForEach(preview.apps.prefix(Self.previewLimit)) { app in
@@ -358,27 +349,27 @@ struct AddSourceView: View {
                                 }
                                 if let warning = preview.warning {
                                     Label(warning, systemImage: "exclamationmark.triangle.fill")
-                                        .font(Theme.mono(.caption)).foregroundStyle(.orange)
+                                        .font(.footnote).foregroundStyle(Theme.warn)
                                 }
                                 if preview.apps.isEmpty, case .githubOwner = previewKind {
                                     Text(model.hasGitHubToken
                                          ? "No repository here has an .ipa in its releases yet. Missing a private one? Check that your token can read it."
                                          : "No public repository here has an .ipa in its releases yet. Private ones need a token (Settings › GitHub).")
-                                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                        .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if preview.apps.count > Self.previewLimit {
                                     Text("+ \(preview.apps.count - Self.previewLimit) more. Add the source to browse and search them all.")
-                                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                                        .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Text("Get adds this source and installs the app straight away. Add only adds the source.")
-                                    .font(Theme.mono(.caption2)).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
                 .padding(16)
             }
-            .background(GridBackground())
+            .background(Theme.page.ignoresSafeArea())
             .navigationTitle("Add Source")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -409,11 +400,7 @@ struct AddSourceView: View {
                 if let phase {
                     PhaseText(phase: phase) { if let key { model.dismissPhase(key) } }
                 } else {
-                    HStack(spacing: 4) {
-                        Text(latest.map { "v\($0.displayVersion)" } ?? "no .ipa")
-                        if latest?.isPrerelease == true { Chip(text: "beta", tint: Theme.beta) }
-                    }
-                    .font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                    VersionText(latest: latest?.displayVersion ?? "No .ipa", isBeta: latest?.isPrerelease == true)
                 }
             }
             Spacer()

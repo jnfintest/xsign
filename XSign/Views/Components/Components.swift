@@ -4,14 +4,23 @@ import XSignCore
 // MARK: - Theme
 
 enum Theme {
+    /// The red itself: solid buttons and badges, with white on top.
     static let accent = Color(hex: "#F0435A")
-    static let beta = Color(hex: "#B07CFF")
-    static let card = Color(.secondarySystemBackground)
+    /// The red for text and icons: a little lighter on black and darker on
+    /// white, so small text stays readable.
+    static let accentText = Color(dark: "#FF7086", light: "#C92640")
+    /// Behind red text: tinted buttons and the selected tab.
+    static let accentTint = accent.opacity(0.18)
+    static let beta = Color(dark: "#B98AFF", light: "#7A3FD6")
+    static let good = Color(dark: "#30D158", light: "#1A7432")
+    static let warn = Color(dark: "#FF9F0A", light: "#A84A00")
+
+    static let page = Color(.systemGroupedBackground)
+    static let card = Color(.secondarySystemGroupedBackground)
+    static let raised = Color(.tertiarySystemGroupedBackground)
     static let stroke = Color.primary.opacity(0.07)
 
-    static func mono(_ style: Font.TextStyle = .body, weight: Font.Weight = .regular) -> Font {
-        .system(style, design: .monospaced).weight(weight)
-    }
+    static let cardRadius: CGFloat = 28
 }
 
 extension Appearance {
@@ -33,46 +42,35 @@ extension Color {
                   green: Double((value >> 8) & 0xFF) / 255,
                   blue: Double(value & 0xFF) / 255)
     }
-}
 
-/// Faint square grid behind every screen.
-struct GridBackground: View {
-    var spacing: CGFloat = 46
-
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            var x: CGFloat = 0
-            while x <= size.width {
-                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)); x += spacing
-            }
-            var y: CGFloat = 0
-            while y <= size.height {
-                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)); y += spacing
-            }
-            context.stroke(path, with: .color(Theme.accent.opacity(0.09)), lineWidth: 0.6)
-        }
-        .background(Color(.systemBackground))
-        .ignoresSafeArea()
+    init(dark: String, light: String) {
+        let dark = UIColor(Color(hex: dark)), light = UIColor(Color(hex: light))
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 }
 
 extension View {
-    /// Grid background + room for the floating tab bar.
+    /// Page background + room for the floating tab bar.
     func screen() -> some View {
         self
             .scrollContentBackground(.hidden)
-            .background(GridBackground())
+            .background(Theme.page.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
+    }
+
+    /// The rounded surface behind cards and lists.
+    func cardSurface() -> some View {
+        background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
 
 // MARK: - Building blocks
 
-/// Spaced-out uppercase section label, e.g. "SIGNED APPS".
+/// Heading above a card or list, e.g. "Your apps".
 struct SectionLabel: View {
     let text: String
     var trailing: AnyView?
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 18
 
     init(_ text: String, trailing: AnyView? = nil) {
         self.text = text
@@ -81,14 +79,17 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack {
-            Text(text.uppercased())
-                .font(Theme.mono(.footnote, weight: .semibold))
-                .tracking(3)
-                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(size: size, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
             Spacer()
             trailing
         }
+        .textCase(nil)
         .padding(.horizontal, 4)
+        .padding(.top, 6)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -100,62 +101,134 @@ struct Card<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card.opacity(0.92), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.stroke))
+            .cardSurface()
     }
 }
 
-/// Round icon button used in screen headers (✓ and +).
+/// One row of a list, with a hairline above it unless it's the first. The
+/// hairline starts after the icon.
+struct ListRow<Content: View>: View {
+    let isFirst: Bool
+    let inset: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !isFirst { Divider().padding(.leading, inset) }
+            content
+        }
+    }
+}
+
+/// Rows together in one card. For long lists use ListRow in a lazy stack.
+struct RowList<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    let inset: CGFloat
+    @ViewBuilder var row: (Item) -> Row
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                ListRow(isFirst: item.id == items.first?.id, inset: inset) { row(item) }
+            }
+        }
+        .padding(.vertical, 4)
+        .cardSurface()
+    }
+}
+
+/// Gives a little under the finger.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// Round icon in screen headers. `prominent` marks the one that adds things.
+struct CircleIcon: View {
+    let systemImage: String
+    var prominent = false
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .frame(width: 44, height: 44)
+            .background(prominent ? Theme.accent : Theme.card, in: Circle())
+            .contentShape(Circle())
+    }
+}
+
 struct CircleButton: View {
     let systemImage: String
+    let label: String
+    var prominent = false
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 46, height: 46)
-                .background(Theme.card, in: Circle())
-                .overlay(Circle().stroke(Theme.stroke))
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { CircleIcon(systemImage: systemImage, prominent: prominent) }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(label)
     }
 }
 
-/// Large title header with optional leading/trailing round buttons.
-struct ScreenHeader<Leading: View, Trailing: View>: View {
-    let title: String
-    @ViewBuilder var leading: Leading
-    @ViewBuilder var trailing: Trailing
+/// Refreshes every source, and shows that it's happening.
+struct RefreshButton: View {
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                leading
-                Spacer()
-                trailing
-            }
-            .frame(minHeight: 46)
-            Text(title).font(.system(size: 38, weight: .bold))
+        if model.isRefreshing {
+            ProgressView().frame(width: 44, height: 44)
+        } else {
+            CircleButton(systemImage: "arrow.clockwise", label: "Refresh") { Task { await model.refreshAll() } }
         }
+    }
+}
+
+/// Screen title with a small line above it and round buttons beside it.
+struct ScreenHeader<Trailing: View>: View {
+    private let title: String
+    private let detail: String?
+    private let trailing: Trailing
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 30
+
+    init(title: String, detail: String? = nil, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.detail = detail
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let detail {
+                    Text(detail)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Text(title)
+                    .font(.system(size: size, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 54)
+        .padding(.leading, 4)
         .padding(.top, 8)
     }
 }
 
-extension ScreenHeader where Leading == EmptyView {
-    init(title: String, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.leading = EmptyView()
-        self.trailing = trailing()
-    }
-}
-
-extension ScreenHeader where Leading == EmptyView, Trailing == EmptyView {
-    init(title: String) {
-        self.title = title
-        self.leading = EmptyView()
-        self.trailing = EmptyView()
+extension ScreenHeader where Trailing == EmptyView {
+    init(title: String, detail: String? = nil) {
+        self.init(title: title, detail: detail) { EmptyView() }
     }
 }
 
@@ -185,10 +258,20 @@ struct AppIconView: View {
         .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.5))
     }
 
+    private static let monogramColors = ["#5B4FE8", "#1C7C54", "#1F6FC2", "#B4530F", "#B8326E",
+                                         "#6A4FB3", "#8A6414", "#4B7A1E", "#2B7480"]
+
+    /// The same name always gets the same color, so sources without an icon
+    /// can be told apart.
+    private var monogramColor: Color {
+        if let tintHex { return Color(hex: tintHex) }
+        let sum = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return Color(hex: Self.monogramColors[sum % Self.monogramColors.count])
+    }
+
     private var monogram: some View {
-        let tint = tintHex.map(Color.init(hex:)) ?? Theme.accent
-        return ZStack {
-            LinearGradient(colors: [tint, tint.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        ZStack {
+            monogramColor
             Text(String(name.prefix(1)).uppercased())
                 .font(.system(size: size * 0.44, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
@@ -198,8 +281,17 @@ struct AppIconView: View {
 
 /// Capsule action button that becomes a progress ring while a job runs.
 struct ActionPill: View {
+    enum Kind {
+        /// The main action of a card.
+        case solid
+        /// Something to do: Get, Install, Update.
+        case tinted
+        /// Possible, but nothing needs doing: Reinstall.
+        case quiet
+    }
+
     let title: String
-    var prominent: Bool = true
+    var kind: Kind = .tinted
     var phase: JobPhase?
     var action: () -> Void
     var cancel: (() -> Void)?
@@ -209,10 +301,11 @@ struct ActionPill: View {
             Button { cancel?() } label: {
                 ZStack {
                     ProgressRing(progress: phase.progress)
-                    Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent)
+                    Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accentText)
                 }
                 .frame(width: 32, height: 32)
                 .padding(.horizontal, 12)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -222,35 +315,56 @@ struct ActionPill: View {
                 Haptics.tap()
                 action()
             } label: {
-                Text(title.uppercased())
-                    .font(Theme.mono(.subheadline, weight: .bold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .foregroundStyle(prominent ? Color.white : Theme.accent)
-                    .background(prominent ? Theme.accent : Theme.accent.opacity(0.14), in: Capsule())
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, kind == .solid ? 18 : 13)
+                    .padding(.vertical, kind == .solid ? 11 : 7)
+                    .foregroundStyle(foreground)
+                    .background(background, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
+        }
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .solid: return .white
+        case .tinted: return Theme.accentText
+        case .quiet: return .primary
+        }
+    }
+
+    private var background: Color {
+        switch kind {
+        case .solid: return Theme.accent
+        case .tinted: return Theme.accentTint
+        case .quiet: return Theme.raised
         }
     }
 }
 
-/// Square icon button (the install / re-sign / share row).
-struct SquareIconButton: View {
-    let systemImage: String
-    var prominent = false
+/// Full-width button inside a card.
+struct WideButton: View {
+    let title: String
+    var prominent = true
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
+            Text(title)
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(prominent ? Color.white : Color.primary)
-                .frame(width: 44, height: 44)
-                .background(prominent ? Theme.accent : Color(.tertiarySystemFill),
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.stroke))
+                .background(prominent ? Theme.accent : Theme.raised, in: Capsule())
+                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -289,11 +403,44 @@ struct Chip: View {
             if let systemImage { Image(systemName: systemImage) }
             Text(text).lineLimit(1)
         }
-        .font(Theme.mono(.caption, weight: .semibold))
+        .font(.caption.weight(.semibold))
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .foregroundStyle(tint)
         .background(tint.opacity(0.13), in: Capsule())
+    }
+}
+
+/// Marks a pre-release next to its version.
+struct BetaTag: View {
+    var body: some View {
+        Text("beta").font(.caption.weight(.semibold)).foregroundStyle(Theme.beta)
+    }
+}
+
+/// "1.3 → 1.4", or just the version when there's nothing newer.
+struct VersionText: View {
+    var installed: String?
+    let latest: String
+    var isBeta = false
+    /// Red on the new version, where the update is the point of the row.
+    var highlighted = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let installed {
+                Text(installed)
+                Image(systemName: "arrow.right").font(.caption2.weight(.semibold)).accessibilityLabel("to")
+            }
+            Text(latest)
+                .fontWeight(highlighted ? .semibold : .regular)
+                .foregroundStyle(highlighted ? Theme.accentText : Color.secondary)
+            if isBeta { BetaTag() }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -304,8 +451,8 @@ struct PhaseText: View {
 
     var body: some View {
         Text(phase.label)
-            .font(Theme.mono(.caption))
-            .foregroundStyle(phase.isBusy ? Theme.accent : (phase == .finished ? Color.green : Color.red))
+            .font(.footnote)
+            .foregroundStyle(phase.isBusy ? Theme.accentText : (phase == .finished ? Theme.good : Color.red))
             .lineLimit(phase.isBusy || phase == .finished ? 3 : nil)
             .fixedSize(horizontal: false, vertical: true)
             .onTapGesture(perform: onDismiss)
@@ -315,7 +462,17 @@ struct PhaseText: View {
 // MARK: - Formatting helpers
 
 extension Date {
-    var relative: String { RelativeDateTimeFormatter().localizedString(for: self, relativeTo: Date()) }
+    var relative: String {
+        if abs(timeIntervalSinceNow) < 60 { return "just now" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: self, relativeTo: Date())
+    }
+}
+
+extension Int {
+    /// "1 app", "4 apps", "24,180 apps".
+    func counted(_ noun: String) -> String { "\(formatted()) \(noun)\(self == 1 ? "" : "s")" }
 }
 
 extension Int64 {
@@ -327,6 +484,13 @@ extension CertificateRecord {
         expirationDate.map { Calendar.current.dateComponents([.day], from: Date(), to: $0).day ?? 0 }
     }
 
+    /// Whole months left, up to a year, for the bar on Home.
+    var monthsLeft: Int? {
+        guard let days = daysLeft else { return nil }
+        if isExpired { return 0 }
+        return min(12, max(1, Int((Double(days) / 30.4).rounded())))
+    }
+
     var expiryText: String {
         guard let days = daysLeft else { return "No expiry" }
         if isExpired { return "Expired" }
@@ -336,6 +500,6 @@ extension CertificateRecord {
     var expiryTint: Color {
         guard let days = daysLeft else { return .secondary }
         if isExpired { return .red }
-        return days < 7 ? .orange : .green
+        return days < 7 ? Theme.warn : Theme.good
     }
 }

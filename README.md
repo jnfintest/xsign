@@ -23,22 +23,25 @@ XSign ── download ─► unzip ─► zsign (your .p12 + profile) ─► zip
   AltStore / Feather-style source URL, or a single-app XSign feed on your NAS.
   XSign shows a preview before you add one. Adding an owner replaces the
   single-repo sources it covers; installed apps keep their updates. If you
-  added several repos of one owner before, XSign offers to combine them.
+  added several repos of one owner before, XSign offers to combine them. A
+  source that couldn't be read shows why, with **Retry** next to it.
   Private repos work with a fine-grained token kept inside XSign (not in the
   keychain, which apps signed with the same profile can share).
-- **Apps**: browse what your sources offer, Feather-style. Each source shows
-  its newest few apps with **See All**; search covers every source and loads
-  results a page at a time, so sources with tens of thousands of apps stay
-  smooth. Get / Update / Reinstall buttons with live progress. Each app has a
+- **Apps**: browse what your sources offer. Each source shows its newest few
+  apps, and picking a source at the top lists all of its apps. Search covers
+  every source and loads results a page at a time, so sources with tens of
+  thousands of apps stay smooth. Get / Update / Reinstall buttons with live progress. Each app has a
   page with What's New, recent versions, and info. Pre-releases are listed as
   **beta**.
-- **Home**: what you have. Pending updates with **Update All**, setup steps,
-  certificate status, and **Your apps** with their installed version and
-  whether each is up to date. Source catalogs are not listed here.
-- **Library**: signed apps with **Install** (reuses the signed copy),
-  **Re-sign** (signs the original again with the current certificate) and
-  **Share** (exports the signed `.ipa`). You can also import any `.ipa` from
-  Files.
+- **Home**: what you have. Pending updates come first, with **Update All**
+  (XSign itself goes last). Below are the time left on your certificate and
+  **Your apps** with their installed version. Setup steps show until
+  everything is ready.
+- **Library**: every app XSign holds. The button on each says what it needs:
+  **Update**, **Install** or **Reinstall** (reuses the signed copy). The **…**
+  menu has **Re-sign & Install** (signs the original again with the current
+  certificate), **Share IPA** and **Delete**. You can also import any `.ipa`
+  from Files.
 - **On-device signing** with [zsign](https://github.com/zhlynn/zsign) (MIT).
   Every app keeps its own bundle ID, as in Feather, so an update installs over
   the existing app and its data. This works with profiles that have one fixed

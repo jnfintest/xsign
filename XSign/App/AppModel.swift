@@ -453,8 +453,13 @@ final class AppModel: ObservableObject {
     func update(_ pending: PendingUpdate) { get(pending.entry, release: pending.release) }
 
     /// iOS shows one install prompt at a time, so updates run one after another.
+    /// XSign itself goes last: iOS may close it to put the new version in
+    /// place, which would stop the rest.
     func updateAll() {
-        let queue = pendingUpdates
+        let own = Bundle.main.bundleIdentifier
+        let updates = pendingUpdates
+        let queue = updates.filter { $0.item.bundleIdentifier != own }
+            + updates.filter { $0.item.bundleIdentifier == own }
         guard !queue.isEmpty else { return }
         Task { [weak self] in
             for pending in queue {

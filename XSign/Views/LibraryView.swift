@@ -19,13 +19,18 @@ struct LibraryView: View {
     private var signed: [LibraryItem] { model.library.filter(\.hasSignedCopy) }
     private var unsigned: [LibraryItem] { model.library.filter { !$0.hasSignedCopy } }
 
+    private var headerDetail: String {
+        guard let certificate = model.activeCertificate else { return "No certificate yet" }
+        return "Signing with \(certificate.teamName ?? certificate.name)"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    ScreenHeader(title: "Library", trailing: {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenHeader(title: "Library", detail: headerDetail) {
                         if busyImporting {
-                            ProgressView().frame(width: 46, height: 46)
+                            ProgressView().frame(width: 44, height: 44)
                         } else {
                             Menu {
                                 Button { model.selectedTab = .repos } label: {
@@ -34,36 +39,29 @@ struct LibraryView: View {
                                 Button { importing = true } label: { Label("Import from Files", systemImage: "doc") }
                                 Button { showingURLImport = true } label: { Label("Download from URL", systemImage: "link") }
                             } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                    .frame(width: 46, height: 46)
-                                    .background(Theme.card, in: Circle())
-                                    .overlay(Circle().stroke(Theme.stroke))
+                                CircleIcon(systemImage: "plus", prominent: true)
                             }
+                            .accessibilityLabel("Add an app")
                         }
-                    })
+                    }
 
                     if model.library.isEmpty {
                         Card {
                             VStack(alignment: .leading, spacing: 10) {
-                                Image(systemName: "shippingbox").font(.largeTitle).foregroundStyle(Theme.accent)
+                                Image(systemName: "shippingbox").font(.largeTitle).foregroundStyle(Theme.accentText)
                                 Text("Library is empty").font(.title3.bold())
                                 Text("Apps you get from a repo or source land here, signed and ready to reinstall or share. You can also add an .ipa from Files or a direct link with +.")
-                                    .font(Theme.mono(.subheadline)).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
                     if !signed.isEmpty {
-                        SectionLabel("Signed apps")
-                        ForEach(signed) { LibraryCard(item: $0) }
+                        SectionLabel("Signed")
+                        RowList(items: signed, inset: 72) { LibraryRow(item: $0) }
                     }
                     if !unsigned.isEmpty {
                         SectionLabel("Not signed yet")
-                        ForEach(unsigned) { LibraryCard(item: $0) }
-                    }
-                    if let name = model.activeCertificate?.name {
-                        Text("Signing with \(name).").font(Theme.mono(.caption)).foregroundStyle(.secondary)
+                        RowList(items: unsigned, inset: 72) { LibraryRow(item: $0) }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -92,7 +90,9 @@ struct LibraryView: View {
     }
 }
 
-struct LibraryCard: View {
+/// An app XSign holds: the button does what the app needs next, and the menu
+/// has the rest.
+struct LibraryRow: View {
     @EnvironmentObject private var model: AppModel
     let item: LibraryItem
     @State private var confirmDelete = false
@@ -100,67 +100,71 @@ struct LibraryCard: View {
     var body: some View {
         let phase = model.phase(for: item.jobKey)
         let entry = item.catalogKey.flatMap(model.entry(forKey:))
-        Card(padding: 14) {
-            HStack(spacing: 12) {
-                AppIconView(name: item.name, iconFileName: item.iconFileName, iconURL: entry?.app.iconURL,
-                            tintHex: entry?.app.tintHex, size: 58)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name).font(.headline).lineLimit(1)
-                    Text("v\(item.displayVersion)").font(Theme.mono(.caption)).foregroundStyle(.secondary)
-                    Text(item.signedBundleIdentifier ?? item.bundleIdentifier)
-                        .font(Theme.mono(.caption)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                    if let phase {
-                        PhaseText(phase: phase) { model.dismissPhase(item.jobKey) }
-                    } else if let certificate = item.signedCertificateName {
-                        Label(certificate, systemImage: "checkmark.seal")
-                            .font(Theme.mono(.caption)).foregroundStyle(Theme.beta).lineLimit(1)
-                    } else if let source = item.sourceName {
-                        Label(source, systemImage: "shippingbox")
-                            .font(Theme.mono(.caption)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
-                if let phase, phase.isBusy {
-                    Button { model.cancel(item.jobKey) } label: {
-                        ZStack {
-                            ProgressRing(progress: phase.progress)
-                            Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent)
-                        }
-                        .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(.plain)
+        let hasUpdate = entry.map(model.hasUpdate) ?? false
+        HStack(spacing: 12) {
+            AppIconView(name: item.name, iconFileName: item.iconFileName, iconURL: entry?.app.iconURL,
+                        tintHex: entry?.app.tintHex, size: 46)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name).font(.body.weight(.medium)).lineLimit(1)
+                if let phase {
+                    PhaseText(phase: phase) { model.dismissPhase(item.jobKey) }
                 } else {
-                    HStack(spacing: 8) {
-                        SquareIconButton(systemImage: "arrow.down.app", prominent: true) { model.install(item.id) }
-                            .accessibilityLabel("Install")
-                        SquareIconButton(systemImage: "arrow.triangle.2.circlepath") { model.resign(item.id) }
-                            .accessibilityLabel("Re-sign and install")
-                        if let url = model.shareURL(for: item) {
-                            ShareLink(item: url) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(Color.primary)
-                                    .frame(width: 44, height: 44)
-                                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.stroke))
-                            }
-                            .accessibilityLabel("Share IPA")
-                        }
+                    Text("\(item.displayVersion) · \(item.signedCertificateName ?? item.sourceName ?? "imported")")
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.signedBundleIdentifier ?? item.bundleIdentifier)
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                if hasUpdate, let entry {
+                    ActionPill(title: "Update", phase: phase,
+                               action: { model.get(entry) }, cancel: { model.cancel(item.jobKey) })
+                } else {
+                    ActionPill(title: item.installed == nil ? "Install" : "Reinstall",
+                               kind: item.installed == nil ? .tinted : .quiet, phase: phase,
+                               action: { model.install(item.id) }, cancel: { model.cancel(item.jobKey) })
+                }
+                if phase?.isBusy != true {
+                    Menu {
+                        actions(hasUpdate: hasUpdate)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 34, height: 34)
+                            .background(Theme.raised, in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("More for \(item.name)")
                 }
             }
         }
-        .contextMenu {
-            Button { model.install(item.id) } label: { Label("Install", systemImage: "arrow.down.app") }
-            Button { model.resign(item.id) } label: { Label("Re-sign & Install", systemImage: "arrow.triangle.2.circlepath") }
-            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
-        }
+        .padding(.leading, 14)
+        .padding(.trailing, 9)
+        .padding(.vertical, 9)
+        .contentShape(Rectangle())
+        .contextMenu { actions(hasUpdate: hasUpdate) }
         .confirmationDialog("Delete \(item.name) from XSign?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { model.deleteLibraryItem(item.id) }
         } message: {
             Text("Removes XSign's copies of the IPA. The app on your Home Screen is not touched.")
         }
+    }
+
+    @ViewBuilder
+    private func actions(hasUpdate: Bool) -> some View {
+        Button { model.install(item.id) } label: {
+            // With an update waiting, the row's button gets the new version instead.
+            Label(hasUpdate ? "Install \(item.displayVersion) Again" : "Install", systemImage: "arrow.down.app")
+        }
+        Button { model.resign(item.id) } label: { Label("Re-sign & Install", systemImage: "arrow.triangle.2.circlepath") }
+        if let url = model.shareURL(for: item) {
+            ShareLink(item: url) { Label("Share IPA", systemImage: "square.and.arrow.up") }
+        }
+        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
     }
 }
 
@@ -184,7 +188,6 @@ struct URLImportView: View {
             Form {
                 Section {
                     TextField("https://…/App.ipa", text: $input, axis: .vertical)
-                        .font(Theme.mono(.body))
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -196,14 +199,13 @@ struct URLImportView: View {
                 }
                 if let progress {
                     Section {
-                        ProgressView(value: progress) { Text("Downloading \(Int(progress * 100))%").font(Theme.mono(.caption)) }
+                        ProgressView(value: progress) { Text("Downloading \(Int(progress * 100))%").font(.footnote) }
                     }
                 }
                 if let error {
                     Section { Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
                 }
             }
-            .font(Theme.mono(.body))
             .navigationTitle("Download IPA")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
